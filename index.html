@@ -136,7 +136,7 @@
     </style>
 <!-- </BLOCO_CSS_ESTILOS> -->
 
-<link rel="stylesheet" href="escala.css?v=20261108-modos">
+<link rel="stylesheet" href="escala.css?v=20261204-equipe">
 </head>
 <body>
     <h1 class="sr-only">Gerenciador de Escalas</h1>
@@ -196,6 +196,16 @@
                     <button class="btn-action" onclick="renderizarCalendario()">🔄 Atualizar</button>
                 </div>
             </h2>
+            <details id="painelEquipe" class="folgas-equipe" ontoggle="if(this.open) desenharFolgasEquipe()">
+                <summary>Folgas por colaborador</summary>
+                <div class="equipe-controles">
+                    <label>Buscar colaborador<input id="buscaEquipe" type="search" placeholder="Digite um nome" oninput="filtrarFolgasEquipe()"></label>
+                    <label>Ajustar folgas de uma data<input id="diaEquipe" type="date"></label>
+                    <button type="button" class="btn-action" onclick="editarFolgasDia(document.getElementById('diaEquipe').value,this)">Abrir dia</button>
+                </div>
+                <p class="equipe-legenda"><span class="dia-equipe publicada">Publicada</span> Folga na escala salva <span class="dia-equipe prevista">Prevista</span> Folga pelas regras</p>
+                <div id="listaEquipe"></div>
+            </details>
             <div style="display:flex; gap:10px; font-size:0.8rem; margin-bottom:12px; flex-wrap:wrap;">
                 <span class="chip-folga" style="background:#16a34a;">✅ Escala Salva</span>
                 <span class="chip-folga bg-fixa">Fixa</span>
@@ -613,6 +623,7 @@
 <!-- </BLOCO_HTML_ESTRUTURA> -->
 
 
+    <script src="folgas-equipe.js?v=1"></script>
     <script src="modo-5x2.js?v=20261127-limpar-domingos"></script>
     <script src="app-reliability.js?v=20261108-modos"></script>
     <script>
@@ -1214,7 +1225,7 @@
             button.disabled=false; button.textContent='Salvar rascunho no banco';
             if (ok) alert('Rascunho salvo no banco da equipe. A escala final continua pendente e não pode ser impressa.');
         }
-        async function recuperarRascunhoBanco(data, {force=false}={}) {
+        async function recuperarRascunhoBanco(data, {force=false,propagarErro=false}={}) {
             if (!data || dataRascunhoRestaurando===data) return false;
             dataRascunhoRestaurando=data;
             try {
@@ -1245,6 +1256,7 @@
             } catch(e) {
                 estadoEscala.rascunhoErro=true;
                 atualizarStatusSalvamento('erro',`Não foi possível consultar o rascunho compartilhado. ${e.message} ${estadoEscala.pendente?'A cópia local continua disponível; use a ação de salvar rascunho para tentar sincronizar.':'Não foi possível verificar se há rascunho no banco.'}`);
+                if (propagarErro) throw e;
                 return false;
             } finally { dataRascunhoRestaurando=null; }
         }
@@ -1531,7 +1543,7 @@
         }
 
         // ------------------ MUDANÇA DE DATA E PREVISÕES ------------------
-        function aoMudarDataEscala() {
+        function aoMudarDataEscala(opcoes) {
             const inputData = document.getElementById('data_escala');
             const data = inputData.value;
             gravarRascunhoDebounced.cancel();
@@ -1551,7 +1563,7 @@
             }
             atualizarListaFolgantesPrevistos(); atualizarOpcoesDropdown();
             if (draft) salvarRascunhoFormularioDebounced();
-            recuperarRascunhoBanco(data).then(restored=>{ if(!restored&&!draft&&document.getElementById('data_escala').value===data) salvarRascunhoFormularioDebounced(); });
+            return recuperarRascunhoBanco(data,opcoes).then(restored=>{ if(!restored&&!draft&&document.getElementById('data_escala').value===data) salvarRascunhoFormularioDebounced(); return restored || !!draft; });
         }
 
         // ------------------ CALENDÁRIO GERAL (OTIMIZADO) ------------------
@@ -1585,19 +1597,26 @@
             const grid = document.getElementById('calendarGrid');
             if (!grid) return;
 
+            const pedido=++pedidoCalendario;
+            resumoEquipe=null;
+            desenharFolgasEquipe();
             dadosCalendarioGlobal = {};
             let htmlDias = [];
 
-            let escalasDoMes = [];
+            let escalasDoMes = [], consultaCompleta=false;
             try {
                 const res = await fetchAPI(`${N8N_BUSCA_URL}?mes=${mesAno}`);
                 if (res.ok) {
                     const r = await res.json();
-                    escalasDoMes = Array.isArray(r) ? r : (r.data_escala ? [r] : []);
+                    escalasDoMes = Array.isArray(r) ? r : (r?.data_escala ? [r] : []);
+                    consultaCompleta=(Array.isArray(r) || !!r?.data_escala) && escalasDoMes.every(e=>String(e?.data_escala).startsWith(mesAno) && Object.hasOwn(e,'folgas'));
                 }
             } catch (e) {
                 console.error('[Calendário] Erro ao buscar escalas do mês:', e);
             }
+            if (pedido!==pedidoCalendario || document.getElementById('mes_previsao').value!==mesAno) return;
+            resumoEquipe={mes:mesAno,dias:diasNoMes,escalas:escalasDoMes,consultaCompleta};
+            desenharFolgasEquipe();
             atualizarAlertaFolgasFeriadoHoje(mesAno, escalasDoMes);
 
             // Dias vazios no início do mês
@@ -2245,6 +2264,18 @@
                 funcDisponiveis = funcionarios.filter(f => pertenceAoModo(f,dataEscala) && !isDeFerias(f, dataEscala) && !isDesativado(f, dataEscala) && !getObjAusencia(f, dataEscala));
             }
 
+            if (modalTargetInput==='folgas' && modalMode==='normal') {
+                const disponiveis=new Set(funcDisponiveis.map(f=>normalizeStr(f.nome)));
+                for (const f of funcionarios) {
+                    if (!disponiveis.has(normalizeStr(f.nome)) && MODO_5X2 && aprendizConfigurado(f) && !isDesativado(f,dataEscala) && !isDeFerias(f,dataEscala) && !getObjAusencia(f,dataEscala)) {
+                        funcDisponiveis.push(f);
+                        disponiveis.add(normalizeStr(f.nome));
+                    }
+                }
+                for (const nome of nomesUnicos(hiddenInput.value)) {
+                    if (!disponiveis.has(normalizeStr(nome))) funcDisponiveis.push({nome,cor:'#333'});
+                }
+            }
             let html = '';
             funcDisponiveis.sort((a,b) => (a.nome||'').localeCompare(b.nome||'')).forEach(f => {
                 let mostrar = false;
@@ -3172,6 +3203,7 @@
             atualizarOpcoesDropdown(); 
             window.scrollTo({ top: 0, behavior: 'smooth' });
             marcarAlteracao(); salvarRascunhoFormulario();
+            return true;
         }
 
         // =========================================================================

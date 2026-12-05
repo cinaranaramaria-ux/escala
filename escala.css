@@ -167,3 +167,18 @@ button.btn-action.consultation-print { background:#2563eb; }
     body.impressao-bloqueada > .tab-content.active { display:none !important; }
     body.impressao-bloqueada > .print-block-message { display:block !important; border:3px solid #b91c1c; padding:20px; font-size:18px; font-weight:700; }
 }
+
+.folgas-equipe { margin:16px 0; padding:12px 16px; border:1px solid #b6cdd3; border-radius:12px; background:#fff; }
+.folgas-equipe summary { color:#134e4a; font-weight:700; cursor:pointer; padding:5px 0; }
+.equipe-controles, .equipe-legenda, .linha-equipe > div { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.equipe-controles { align-items:end; margin:16px 0; }
+.equipe-controles label { display:grid; flex:1 1 160px; gap:4px; min-width:0; }
+.equipe-controles input { width:100%; min-width:0; box-sizing:border-box; }
+.equipe-legenda { color:#475569; font-size:.85rem; }
+.linha-equipe { display:grid; grid-template-columns:minmax(125px,20%) 1fr; align-items:center; gap:12px; padding:12px 0; border-top:1px solid #e2e8f0; }
+.dia-equipe { border:1px solid #a6cbc6; border-radius:7px; padding:5px 9px; font:inherit; font-size:.88rem; }
+button.dia-equipe { min-height:36px; cursor:pointer; }
+.dia-equipe.publicada { background:#e0f2ec; color:#145347; }
+.dia-equipe.prevista { background:#f5f5ff; border-color:#c6c6ea; color:#414383; }
+button.dia-equipe:hover { text-decoration:underline; }
+@media(max-width:640px) { .linha-equipe { grid-template-columns:1fr; gap:6px; } button.dia-equipe { min-height:44px; } }

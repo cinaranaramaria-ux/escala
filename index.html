@@ -657,7 +657,7 @@
     <script src="agenda-pessoa.js?v=2"></script>
     <script src="folgas-equipe.js?v=12"></script>
     <script src="modo-5x2.js?v=20261207-fiscais-fixos"></script>
-    <script src="app-reliability.js?v=20261207-fiscais-fixos"></script>
+    <script src="app-reliability.js?v=20261207-alerta-vinculo"></script>
     <script>
 /* <BLOCO_JS_UTILITY> */
         // =========================================================================
@@ -2273,19 +2273,26 @@
             });
         }
 
-        function verificarFaltosos(escaladosNormais = []) {
-            const escalados = escaladosNormais.map(n => normalizeStr(n));
-            const dataEscala = document.getElementById('data_escala')?.value || getHojeISO();
-            const faltam = funcionarios.filter(f => (pertenceAoModo(f) || fiscalComRegraPropria(f,dataEscala)) && f.alerta && !isDeFerias(f, dataEscala) && !isDesativado(f, dataEscala) && !getObjAusencia(f, dataEscala) && !escalados.includes(normalizeStr(f.nome)));
-            const divAlerta = document.getElementById('alertaFaltando');
-            if (divAlerta) {
-                if (faltam.length > 0 && escalados.length > 0) {
-                    divAlerta.style.display = 'block'; 
-                    divAlerta.innerHTML = `<strong>⚠️ Pendentes de Alocação na Escala:</strong> ${escapeHTML(faltam.map(f => f.nome).join(', '))}`;
-                } else { 
-                    divAlerta.style.display = 'none'; 
-                }
-            }
+        function pendenciasDeAlocacao(nomes,data) {
+            const escalados=new Set(nomes.map(normalizeStr));
+            const disponiveis=funcionarios.filter(f=>f.alerta && !isDesativado(f,data) &&
+                !motivoIndisponibilidade(f,data) && !escalados.has(normalizeStr(f.nome)));
+            return {
+                faltam:disponiveis.filter(f=>pertenceAoModo(f) || fiscalComRegraPropria(f,data)),
+                semVinculo:disponiveis.filter(f=>temFolgasFixasNo5x2(f,data) && !participaDaPrevisao(f,data))
+            };
+        }
+
+        function verificarFaltosos(escalados = []) {
+            const data=document.getElementById('data_escala')?.value || getHojeISO();
+            const {faltam,semVinculo}=pendenciasDeAlocacao(escalados,data);
+            const divAlerta=document.getElementById('alertaFaltando');
+            const nomes=lista=>escapeHTML(lista.map(f=>f.nome).join(', '));
+            const avisos=[];
+            if (faltam.length && escalados.length) avisos.push(`<div><strong>Pendentes de alocação na escala</strong> · ${nomes(faltam)}</div>`);
+            if (semVinculo.length) avisos.push(`<div><strong>Folgas fixas 5×2 sem vínculo de escala</strong> · ${nomes(semVinculo)}. Para fiscais, inclua no padrão de Fiscais.</div>`);
+            divAlerta.style.display=avisos.length?'block':'none';
+            divAlerta.innerHTML=avisos.join('');
         }
 
         // ------------------ MODAL MULTI-SELECT E TAGS ------------------

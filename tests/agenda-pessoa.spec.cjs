@@ -208,14 +208,25 @@ async function main(){
             fiscaisPadraoConfig=[{nome:pessoa.nome,ent:'06:00',int:'11:00/13:00',sai:'17:00'}];
             turnosConfig[0].defaultPessoas=pessoa.nome;
             alertasConfig.turmas5x2=[{inicio:'2026-12-01',turmas:[{membros:['outro']}]}];
+            const fiscais=fiscaisPadraoConfig;
+            fiscaisPadraoConfig=[];
+            verificarFaltosos([]);
+            const aviso=document.getElementById('alertaFaltando').textContent;
+            fiscaisPadraoConfig=fiscais;
+            verificarFaltosos([]);
+            const corrigido=document.getElementById('alertaFaltando').style.display==='none';
             const padrao=copiarPadraoAtual();
             const domingo=montarEscalaDoPadrao('2026-12-27',padrao,funcionarios);
             const terca=montarEscalaDoPadrao('2026-12-29',padrao,funcionarios);
             document.getElementById('folgas').value=pessoa.nome;
             validarMembros5x2('2026-12-27',[pessoa.nome]);
-            return {folga:domingo.folgas,trabalha:terca.fiscais[0]?.nome,turno:terca.turnos.t_06};
+            return {folga:domingo.folgas,trabalha:terca.fiscais[0]?.nome,turno:terca.turnos.t_06,aviso,corrigido};
         });
-        assert.deepEqual(fiscalSemTurma,{folga:'Pessoa',trabalha:'Pessoa',turno:''});
+        assert.equal(fiscalSemTurma.folga,'Pessoa');
+        assert.equal(fiscalSemTurma.trabalha,'Pessoa');
+        assert.equal(fiscalSemTurma.turno,'');
+        assert.match(fiscalSemTurma.aviso,/Folgas fixas 5×2 sem vínculo de escala.*Pessoa/);
+        assert.equal(fiscalSemTurma.corrigido,true);
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

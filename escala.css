@@ -187,3 +187,9 @@ button.dia-equipe:hover { text-decoration:underline; }
 .resumo-regra button { background:transparent; color:#075e59; border:0; padding:5px 0; text-decoration:underline; cursor:pointer; }
 #detalheFolga5x2 { width:min(440px,92vw); padding:20px; box-sizing:border-box; border:1px solid #b6cdd3; border-radius:12px; color:#1e293b; }
 #detalheFolga5x2::backdrop { background:#0f172a66; }
+.dialog-equipe { width:min(440px,92vw); max-height:85dvh; box-sizing:border-box; border:1px solid #b6cdd3; border-radius:12px; padding:20px; color:#1e293b; }
+.dialog-equipe::backdrop { background:#0f172a66; }
+.dialog-equipe fieldset { border:0; padding:0; margin:0; min-width:0; }
+.dialog-equipe label, .dialog-equipe .regra-participante { display:grid; gap:6px; }
+.dialog-equipe .regra-participante { gap:12px; }
+.dia-equipe[data-resumo] { display:grid; gap:2px; text-align:start; }

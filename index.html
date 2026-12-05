@@ -136,7 +136,7 @@
     </style>
 <!-- </BLOCO_CSS_ESTILOS> -->
 
-<link rel="stylesheet" href="escala.css?v=20261204-ciclo">
+<link rel="stylesheet" href="escala.css?v=20261204-equipe-regras2">
 </head>
 <body>
     <h1 class="sr-only">Gerenciador de Escalas</h1>
@@ -201,7 +201,7 @@
                 <div class="equipe-controles">
                     <label>Buscar colaborador<input id="buscaEquipe" type="search" placeholder="Digite um nome" oninput="filtrarFolgasEquipe()"></label>
                     <label><span id="rotuloDiaEquipe">Ajustar folgas de uma data</span><input id="diaEquipe" type="date"></label>
-                    <button type="button" class="btn-action" onclick="editarFolgasDia(document.getElementById('diaEquipe').value,this)">Abrir dia</button>
+                    <button type="button" id="abrirDiaEquipe" class="btn-action" onclick="editarFolgasDia(document.getElementById('diaEquipe').value,this)">Abrir dia</button>
                 </div>
                 <p class="equipe-legenda"><span class="dia-equipe publicada">Publicada</span> Folga na escala salva <span class="dia-equipe prevista">Prevista</span> Folga pelas regras</p>
                 <div id="listaEquipe"></div>
@@ -238,6 +238,14 @@
         </div>
     </div>
 
+    <dialog id="editorRegraEquipe" class="dialog-equipe" aria-labelledby="tituloRegraEquipe">
+        <h3 id="tituloRegraEquipe"></h3><p></p><fieldset><div class="regra-participante"></div>
+        <div class="status-actions"><button type="button" class="btn-action" data-salvar>Salvar regra 5×2</button><button type="button" onclick="this.closest('dialog').close()">Cancelar</button></div></fieldset>
+        <div role="status"></div>
+    </dialog>
+    <dialog class="dialog-equipe" aria-label="Ajustar folgas de uma data"><form method="dialog" onsubmit="if(event.submitter.value==='abrir') editarFolgasDia(this.elements.dia.value,document.getElementById('abrirDiaEquipe'))">
+        <label>Dia da escala<input type="date" id="escolhaDiaEquipe" name="dia" required></label><div class="status-actions"><button class="btn-action" value="abrir">Abrir dia</button><button formnovalidate>Cancelar</button></div>
+    </form></dialog>
     <dialog id="detalheFolga5x2" aria-labelledby="tituloDetalhe5x2"><h3 id="tituloDetalhe5x2"></h3><p></p><small></small>
         <div class="status-actions"><button class="btn-action" data-ajustar>Ajustar só este dia</button><button class="btn-action" data-alterar>Alterar regra</button><button onclick="this.closest('dialog').close()">Fechar</button></div>
     </dialog>
@@ -626,8 +634,8 @@
 <!-- </BLOCO_HTML_ESTRUTURA> -->
 
 
-    <script src="folgas-equipe.js?v=2"></script>
-    <script src="modo-5x2.js?v=20261204-ciclo"></script>
+    <script src="folgas-equipe.js?v=3"></script>
+    <script src="modo-5x2.js?v=20261204-equipe-regras2"></script>
     <script src="app-reliability.js?v=20261108-modos"></script>
     <script>
 /* <BLOCO_JS_UTILITY> */
@@ -2619,11 +2627,12 @@
                 if (vencido) {
                     tags = `<span class="chip-folga" style="background:#ef4444; font-size:0.75rem; padding:4px 8px;">⚠️ AVISO VENCIDO - EXCLUIR DA BASE</span>`;
                 } else {
+                    if (MODO_5X2 && turmaColaborador(f,hoje)) tags += `<span class="chip-folga bg-ciclo">5×2 hoje · ${escapeHTML(resumoRegra5x2(f,turmaColaborador(f,hoje)))}</span>`;
                     if (f.regrasFolga && f.regrasFolga.length > 0) {
                         f.regrasFolga.forEach(r => {
                             if (!r) return;
                             if (r.tipo==='fixa') tags += `<span class="chip-folga bg-fixa">Fixa (${diasSemanaNome[parseInt(r.dia, 10)].substring(0,3)})</span>`;
-                            else tags += `<span class="chip-folga bg-ciclo">Ciclo ${escapeHTML(r.intervalo)}d</span>`;
+                            else tags += `<span class="chip-folga bg-ciclo">${MODO_5X2?"Cadastro · ":""}Ciclo ${escapeHTML(r.intervalo)}d</span>`;
                         });
                     }
                     if (f.folgasExtras && f.folgasExtras.length > 0) tags += `<span class="chip-folga bg-extra">Extras (${f.folgasExtras.length})</span>`;

@@ -185,6 +185,22 @@ async function main(){
         assert.equal(escalas.get('2026-12-21').folgas,'');
         assert.equal(rascunhos.get('2026-12-21').payload.folgas,'Outro nome,Folga do rascunho');
         assert.equal(rascunhos.get('2026-12-21').payload.observacoes,'Ajuste manual em andamento');
+        const regraPropria=await p.evaluate(()=>{
+            const tabela={id:'tbl_jovem',titulo:'Jovem aprendiz',regraEscala:'propria',colunas:['NOME'],defaultRows:[]};
+            tabelasExtrasConfig=[tabela];
+            alertasConfig.turmas5x2=[{inicio:"2026-12-01",turmas:[{membros:["a"]}]}];
+            const data='2026-12-06';
+            const anterior={data_escala:data,folgas:'Aprendiz',json_layout:{tabelas:[{...tabela,defaultRows:[{NOME:'Aprendiz'}]}]}};
+            const campo=document.getElementById('folgas');
+            campo.value='Aprendiz';
+            const layout={tabelas:[structuredClone(tabela)]};
+            validarMembros5x2(data,['Aprendiz'],anterior,layout);
+            if (layout.tabelas[0].defaultRows[0].NOME!=='Aprendiz' || tabela.defaultRows.length) return false;
+            campo.value='';
+            try { validarMembros5x2(data,['Aprendiz'],anterior); return false; }
+            catch(e) { return e.message.includes('Sem turma'); }
+        });
+        assert.equal(regraPropria,true);
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

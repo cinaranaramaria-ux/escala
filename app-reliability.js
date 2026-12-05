@@ -163,7 +163,7 @@ function coletarPayloadEscala() {
     const turnos = {};
     turnosConfig.forEach(t => { turnos[t.id] = document.getElementById(`turno_${t.id}`)?.value || ''; });
     payload.json_turnos = turnos;
-    payload.json_layout = {turnos: turnosConfig, tabelas: tabelasExtrasConfig};
+    payload.json_layout = structuredClone({turnos: turnosConfig, tabelas: tabelasExtrasConfig});
     if (payload.observacoes) payload.observacoes = `${document.getElementById('cor_observacoes').value}|${payload.observacoes}`;
     return payload;
 }
@@ -222,7 +222,6 @@ async function salvarEscalaConfiavel(event) {
             const nomes=indisponiveis.map(f=>f.nome+' ('+motivoIndisponibilidade(f,data)+')').join(', ');
             throw new Error('Indisponíveis nesta data: '+nomes+'. Remova da escala e tente novamente.');
         }
-        validarMembros5x2(data,obterEscaladosGlobais());
         const faltam = funcionarios.filter(f => pertenceAoModo(f,data) && f.alerta && !isDeFerias(f,data) && !isDesativado(f,data) && !getObjAusencia(f,data) && !escalados.includes(normalizeStr(f.nome)));
         if (faltam.length && !confirm(`Pendentes de alocação: ${faltam.map(f=>f.nome).join(', ')}. Salvar mesmo assim?`)) {
             atualizarStatusSalvamento('pendente','Salvamento cancelado. Alterações NÃO SALVAS; rascunho preservado.'); return;
@@ -231,6 +230,7 @@ async function salvarEscalaConfiavel(event) {
         form.inert = true;
         atualizarStatusSalvamento('salvando', 'Salvando… Aguarde a confirmação. Impressão bloqueada.');
         const atual = await consultarEscala(data); // Falha na checagem interrompe, não sobrescreve às cegas.
+        validarMembros5x2(data,obterEscaladosGlobais(),atual,payload.json_layout);
         const retry = estadoEscala.requisicaoPendente;
         if (retry && conferirPayload(atual, retry)) { payload = retry; }
         else {

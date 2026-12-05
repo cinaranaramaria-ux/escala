@@ -217,13 +217,32 @@ function recuperarTurmasEdicao() {
     if (copia.inicio!==ultimaConfiguracaoTurmas()?.inicio && versoesTurmas().length) return alert('A cópia pendente é de uma configuração antiga. Confira a lista atual de participantes.');
     turmasEdicao=copia.turmas; renderizarTurmasEdicao();
 }
-function validarMembros5x2(data,nomes) {
+function validarMembros5x2(data,nomes,escalaPublicada,layout) {
     if (!MODO_5X2) return;
     if (!turmasAtuais().some(t=>t.membros.length)) throw new Error('Nenhuma turma 5×2 tem participantes cadastrados.');
     const membros=new Set(funcionarios.filter(f=>pertenceAoModo(f,data)).map(f=>normalizeStr(f.nome)));
     const aprendizes=new Set(nomesAprendizesNoFormulario().map(normalizeStr));
     const folgantes=new Set(nomesUnicos(document.getElementById('folgas')?.value).map(normalizeStr));
     nomesAprendizesConfigurados().forEach(nome=>{if(folgantes.has(normalizeStr(nome))) aprendizes.add(normalizeStr(nome));});
+    const folgasPublicadas=new Set(nomesUnicos(escalaPublicada?.folgas).map(normalizeStr));
+    const tabelasPublicadas=parseJSONField(escalaPublicada?.json_layout,{})?.tabelas;
+    if (escalaPublicada?.data_escala?.slice(0,10)===data && Array.isArray(tabelasPublicadas)) {
+        const regrasProprias=new Set(tabelasExtrasConfig.filter(tabelaJovemAprendiz).map(t=>t.id));
+        for (const tabela of tabelasPublicadas) {
+            if (!regrasProprias.has(tabela.id) || !tabelaJovemAprendiz(tabela)) continue;
+            for (const linha of tabela.defaultRows || []) {
+                const nome=normalizeStr(linha[tabela.colunas[0]] || '');
+                if (!folgantes.has(nome) || !folgasPublicadas.has(nome) || aprendizes.has(nome)) continue;
+                aprendizes.add(nome);
+                const destino=layout?.tabelas.find(t=>t.id===tabela.id);
+                if (destino) {
+                    const linhaAtual=Object.fromEntries(destino.colunas.map(col=>[col,linha[col] || '']));
+                    linhaAtual[destino.colunas[0]]=linha[tabela.colunas[0]];
+                    destino.defaultRows=[...(destino.defaultRows || []),linhaAtual];
+                }
+            }
+        }
+    }
     const invalidos=nomes.filter(n=>!membros.has(normalizeStr(n)) && !aprendizes.has(normalizeStr(n)));
     if (invalidos.length) throw new Error('Sem turma 5×2 nesta data: '+invalidos.join(', ')+'. Adicione à turma ou retire da escala.');
 }

@@ -55,6 +55,12 @@ async function main(){
         await p.evaluate(()=>{openTab('previsao');document.getElementById('mes_previsao').value='2026-12';return renderizarCalendario()});
         await p.locator('#painelEquipe summary').click();
         const painel=p.locator('#listaEquipe');
+        const domingo=painel.locator('[data-dia="2026-12-27"]');
+        const quarta=painel.locator('[data-dia="2026-12-30"]');
+        await domingo.waitFor();
+        assert.equal(await domingo.evaluate(el=>el.classList.contains('domingo')),true);
+        assert.equal(await quarta.evaluate(el=>el.classList.contains('domingo')),false);
+        assert.match(await domingo.innerText(),/Ciclo.*Prevista/s);
         await painel.getByRole('button',{name:'Folgas e ciclos'}).click();
         assert.equal(await p.locator('#agendaInicio').isVisible(),false);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

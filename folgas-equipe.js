@@ -51,7 +51,8 @@ function desenharFolgasEquipe() {
     lista.innerHTML=linhas.map(p=>`<div class="linha-equipe" data-nome="${escapeHTML(normalizeStr(p.nome))}">${identificacao(p)}<div>${p.dias.map(({data,salva,dia,motivo,estado})=>{
         const tipo=salva?'publicada':'prevista';
         const semana=['dom','seg','ter','qua','qui','sex','sáb'][new Date(data+'T12:00:00').getDay()];
-        return `<button type="button" class="dia-equipe ${tipo}" data-dia="${data}" data-resumo="${escapeHTML(estado+' · '+motivo)}"><b>${dia} ${semana}</b><small>${escapeHTML(motivo)}</small><small>${escapeHTML(estado)}</small></button>`;
+        const destaque=semana==='dom'?' domingo':'';
+        return `<button type="button" class="dia-equipe ${tipo}${destaque}" data-dia="${data}" data-resumo="${escapeHTML(estado+' · '+motivo)}"><b>${dia} ${semana}</b><small>${escapeHTML(motivo)}</small><small>${escapeHTML(estado)}</small></button>`;
     }).join('') || '<small>Sem folgas no mês</small>'}</div></div>`).join('') + '<p class="equipe-vazia" hidden>Nenhum colaborador encontrado.</p>';
     filtrarFolgasEquipe();
 }

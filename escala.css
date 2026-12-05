@@ -180,6 +180,8 @@ button.btn-action.consultation-print { background:#2563eb; }
 button.dia-equipe { min-height:36px; cursor:pointer; }
 .dia-equipe.publicada { background:#e0f2ec; color:#145347; }
 .dia-equipe.prevista { background:#f5f5ff; border-color:#c6c6ea; color:#414383; }
+.dia-equipe.domingo { background:#fff3cf; border-color:#d5a845; color:#713f12; }
+.dia-equipe.domingo.prevista { border-style:dashed; }
 button.dia-equipe:hover { text-decoration:underline; }
 @media(max-width:640px) { .linha-equipe { grid-template-columns:1fr; gap:6px; } button.dia-equipe { min-height:44px; } }
 .linha-equipe > .resumo-regra { display:grid; justify-items:start; gap:4px; }

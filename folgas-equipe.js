@@ -66,15 +66,20 @@ function desenharFolgasEquipe() {
             if (chave!==regraAnterior) periodos.push({data,turma,regra});
             regraAnterior=chave;
         }
-        const regras=periodos.map(({data,turma,regra})=>{
+        function renderizarPeriodo({data,turma,regra},acao) {
             const resumo=resumoRegra5x2(f,turma,data);
             const quando=periodos.length>1?'Válida desde '+formatarDataBR(data)+' neste mês · ':'';
             const dias=periodos.length>1 && regra.diasTurma
                 ? ' · Folgas da turma '+regra.diasTurma.map(d=>diasCurtos[d]).join(' e ')+(regra.dataBase?' · Com domingo, mantém '+diasCurtos[regra.diaCasado]:'')
                 : '';
-            return `<small>${escapeHTML(quando+resumo+dias)}</small><button type="button" data-regra="${escapeHTML(f.id)}" data-vigente="${data}">Editar regra</button>`;
-        }).join('');
-        return `<div class="resumo-regra"><strong>${nome}</strong>${regras || `<small>${escapeHTML(f?resumoRegra5x2(f,null):'Sem cadastro ativo')}</small>`}</div>`;
+            return `<small>${escapeHTML(quando+resumo+dias)}</small><button type="button" data-regra="${escapeHTML(f.id)}" data-vigente="${data}">${acao}</button>`;
+        }
+        const recente=periodos.at(-1);
+        const anteriores=periodos.slice(0,-1).reverse();
+        const historico=anteriores.length
+            ? `<details class="historico-regra"><summary>Ver histórico</summary><ul>${anteriores.map(periodo=>`<li>${renderizarPeriodo(periodo,'Corrigir vigência')}</li>`).join('')}</ul></details>`
+            : '';
+        return `<div class="resumo-regra"><strong>${nome}</strong>${renderizarPeriodo(recente,'Editar regra')}${historico}</div>`;
     }
     lista.innerHTML=linhas.map(p=>`<div class="linha-equipe" data-nome="${escapeHTML(normalizeStr(p.nome))}">${identificacao(p)}<div>${p.dias.map(({data,salva,dia,motivo,estado})=>{
         const tipo=salva?'publicada':'prevista';

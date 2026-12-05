@@ -185,6 +185,10 @@ button.dia-equipe:hover { text-decoration:underline; }
 .linha-equipe > .resumo-regra { display:grid; justify-items:start; gap:4px; }
 .resumo-regra small { color:#475569; }
 .resumo-regra button { background:transparent; color:#075e59; border:0; padding:5px 0; text-decoration:underline; cursor:pointer; }
+.historico-regra { width:100%; color:#475569; font-size:.85rem; }
+.historico-regra summary { width:fit-content; padding:6px 0; cursor:pointer; }
+.historico-regra ul { margin:0; padding:0; list-style:none; }
+.historico-regra li { display:grid; justify-items:start; gap:4px; padding:8px 0 4px 10px; border-left:2px solid #cbd5e1; }
 #detalheFolga5x2 { width:min(440px,92vw); padding:20px; box-sizing:border-box; border:1px solid #b6cdd3; border-radius:12px; color:#1e293b; }
 #detalheFolga5x2::backdrop { background:#0f172a66; }
 .dialog-equipe { width:min(440px,92vw); max-height:85dvh; box-sizing:border-box; border:1px solid #b6cdd3; border-radius:12px; padding:20px; color:#1e293b; }

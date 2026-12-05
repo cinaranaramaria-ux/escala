@@ -182,3 +182,8 @@ button.dia-equipe { min-height:36px; cursor:pointer; }
 .dia-equipe.prevista { background:#f5f5ff; border-color:#c6c6ea; color:#414383; }
 button.dia-equipe:hover { text-decoration:underline; }
 @media(max-width:640px) { .linha-equipe { grid-template-columns:1fr; gap:6px; } button.dia-equipe { min-height:44px; } }
+.linha-equipe > .resumo-regra { display:grid; justify-items:start; gap:4px; }
+.resumo-regra small { color:#475569; }
+.resumo-regra button { background:transparent; color:#075e59; border:0; padding:5px 0; text-decoration:underline; cursor:pointer; }
+#detalheFolga5x2 { width:min(440px,92vw); padding:20px; box-sizing:border-box; border:1px solid #b6cdd3; border-radius:12px; color:#1e293b; }
+#detalheFolga5x2::backdrop { background:#0f172a66; }

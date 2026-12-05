@@ -136,7 +136,7 @@
     </style>
 <!-- </BLOCO_CSS_ESTILOS> -->
 
-<link rel="stylesheet" href="escala.css?v=20261204-equipe">
+<link rel="stylesheet" href="escala.css?v=20261204-ciclo">
 </head>
 <body>
     <h1 class="sr-only">Gerenciador de Escalas</h1>
@@ -200,7 +200,7 @@
                 <summary>Folgas por colaborador</summary>
                 <div class="equipe-controles">
                     <label>Buscar colaborador<input id="buscaEquipe" type="search" placeholder="Digite um nome" oninput="filtrarFolgasEquipe()"></label>
-                    <label>Ajustar folgas de uma data<input id="diaEquipe" type="date"></label>
+                    <label><span id="rotuloDiaEquipe">Ajustar folgas de uma data</span><input id="diaEquipe" type="date"></label>
                     <button type="button" class="btn-action" onclick="editarFolgasDia(document.getElementById('diaEquipe').value,this)">Abrir dia</button>
                 </div>
                 <p class="equipe-legenda"><span class="dia-equipe publicada">Publicada</span> Folga na escala salva <span class="dia-equipe prevista">Prevista</span> Folga pelas regras</p>
@@ -238,6 +238,9 @@
         </div>
     </div>
 
+    <dialog id="detalheFolga5x2" aria-labelledby="tituloDetalhe5x2"><h3 id="tituloDetalhe5x2"></h3><p></p><small></small>
+        <div class="status-actions"><button class="btn-action" data-ajustar>Ajustar só este dia</button><button class="btn-action" data-alterar>Alterar regra</button><button onclick="this.closest('dialog').close()">Fechar</button></div>
+    </dialog>
     <!-- MODAL DETALHES DO DIA -->
     <div id="modalDetalhesDia" class="modal-overlay print-hide">
         <div class="modal-content">
@@ -623,8 +626,8 @@
 <!-- </BLOCO_HTML_ESTRUTURA> -->
 
 
-    <script src="folgas-equipe.js?v=1"></script>
-    <script src="modo-5x2.js?v=20261127-limpar-domingos"></script>
+    <script src="folgas-equipe.js?v=2"></script>
+    <script src="modo-5x2.js?v=20261204-ciclo"></script>
     <script src="app-reliability.js?v=20261108-modos"></script>
     <script>
 /* <BLOCO_JS_UTILITY> */

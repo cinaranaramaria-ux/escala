@@ -11,6 +11,7 @@ function desenharFolgasEquipe() {
     const campo=document.getElementById('diaEquipe');
     campo.min=mes+'-01'; campo.max=mes+'-'+dias;
     if (!campo.value.startsWith(mes)) campo.value=getHojeISO().startsWith(mes)?getHojeISO():campo.min;
+    if (MODO_5X2) campo.onchange=desenharFolgasEquipe;
     const publicadas=new Map(escalas.map(e=>[String(e.data_escala).slice(0,10),nomesUnicos(e.folgas)]));
     const pessoas=new Map();
     function incluir(nome) {
@@ -27,7 +28,15 @@ function desenharFolgasEquipe() {
         for (const nome of nomes) incluir(nome).dias.push({data,salva,dia});
     }
     const linhas=[...pessoas.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
-    lista.innerHTML=linhas.map(p=>`<div class="linha-equipe" data-nome="${escapeHTML(normalizeStr(p.nome))}"><strong>${escapeHTML(p.nome)}</strong><div>${p.dias.map(({data,salva,dia})=>{
+    function identificacao(p) {
+        const nome=escapeHTML(p.nome);
+        if (!MODO_5X2) return `<strong>${nome}</strong>`;
+        const f=funcionarios.find(item=>normalizeStr(item.nome)===normalizeStr(p.nome));
+        const turma=f && turmaColaborador(f,campo.value);
+        const regra=f?resumoRegra5x2(f,turma):'Sem cadastro ativo';
+        return `<div class="resumo-regra"><strong>${nome}</strong><small>${escapeHTML(regra)}</small>${turma?`<button type="button" data-regra="${escapeHTML(f.id)}">Editar regra</button>`:''}</div>`;
+    }
+    lista.innerHTML=linhas.map(p=>`<div class="linha-equipe" data-nome="${escapeHTML(normalizeStr(p.nome))}">${identificacao(p)}<div>${p.dias.map(({data,salva,dia})=>{
         const tipo=salva?'publicada':'prevista';
         const semana=['dom','seg','ter','qua','qui','sex','sáb'][new Date(data+'T12:00:00').getDay()];
         return `<button type="button" class="dia-equipe ${tipo}" data-dia="${data}" aria-label="Ajustar folgas de ${formatarDataBR(data)}, folga ${tipo} de ${escapeHTML(p.nome)}">${dia} <small>${semana}</small></button>`;
@@ -77,5 +86,23 @@ async function editarFolgasDia(data,botao) {
 
 document.getElementById('listaEquipe').addEventListener('click',e=>{
     const botao=e.target.closest('button[data-dia]');
-    if (botao) editarFolgasDia(botao.dataset.dia,botao);
+    const editar=e.target.closest('[data-regra]');
+    if (MODO_5X2 && editar) return abrirRegraDoCalendario(editar.dataset.regra,document.getElementById('diaEquipe').value);
+    if (!botao) return;
+    if (!MODO_5X2) return editarFolgasDia(botao.dataset.dia,botao);
+    const data=botao.dataset.dia;
+    const linha=botao.closest('.linha-equipe');
+    const f=funcionarios.find(item=>normalizeStr(item.nome)===linha.dataset.nome);
+    const turma=f && turmaColaborador(f,data);
+    const dialog=document.getElementById('detalheFolga5x2');
+    const publicada=botao.classList.contains('publicada');
+    const motivo=f && (getObjFolgaExtra(f,data) || getObjRegraFolgaCombinada(f,data));
+    dialog.querySelector('h3').textContent=linha.querySelector('strong').textContent+' · '+formatarDataBR(data);
+    dialog.querySelector('p').textContent=publicada?'Folga publicada na escala do dia.':'Folga prevista · '+(motivo?.desc || 'Regra individual');
+    dialog.querySelector('small').textContent=f?'Regra vigente · '+resumoRegra5x2(f,turma):'Sem cadastro ativo';
+    const regra=dialog.querySelector('[data-alterar]');
+    regra.hidden=!turma;
+    regra.onclick=()=>{dialog.close();abrirRegraDoCalendario(f.id,data);};
+    dialog.querySelector('[data-ajustar]').onclick=()=>{dialog.close();editarFolgasDia(data,botao);};
+    dialog.showModal();
 });

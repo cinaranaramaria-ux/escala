@@ -16,6 +16,15 @@ function ultimaConfiguracaoTurmas(versoes=versoesTurmas()) {
 function turmasAtuais() { return ultimaConfiguracaoTurmas()?.turmas || []; }
 function turmaColaborador(func) { return turmasAtuais().find(t=>t.membros.includes(String(func.id))); }
 function pertenceAoModo(func) { return !MODO_5X2 || !!turmaColaborador(func); }
+function temFolgasFixasNo5x2(pessoa,data) {
+    return MODO_5X2 && agendaVigente(pessoa,'5x2',data)?.regime==='fixa';
+}
+function fiscalComRegraPropria(pessoa,data,fiscais=fiscaisPadraoConfig) {
+    return temFolgasFixasNo5x2(pessoa,data) && fiscais.some(f=>normalizeStr(f.nome)===normalizeStr(pessoa.nome));
+}
+function participaDaPrevisao(pessoa,data) {
+    return pertenceAoModo(pessoa) || (MODO_5X2 && (aprendizConfigurado(pessoa) || fiscalComRegraPropria(pessoa,data)));
+}
 function regraTabelaExtra(tabela) {
     if (['5x2','propria'].includes(tabela?.regraEscala)) return tabela.regraEscala;
     return /\b(jovem aprendiz|jovens aprendizes)\b/.test(normalizeStr(tabela?.titulo || '')) ? 'propria' : '5x2';
@@ -243,8 +252,14 @@ function validarMembros5x2(data,nomes,escalaPublicada,layout) {
             }
         }
     }
-    const invalidos=nomes.filter(n=>!membros.has(normalizeStr(n)) && !aprendizes.has(normalizeStr(n)));
-    if (invalidos.length) throw new Error('Sem turma 5×2 nesta data: '+invalidos.join(', ')+'. Adicione à turma ou retire da escala.');
+    const fiscaisEscalados=new Set([...document.querySelectorAll('#escalaForm .fiscal-nome')].map(sel=>normalizeStr(valorSelect(sel))));
+    const fiscaisExcecao=new Set(funcionarios.filter(f=>{
+        const nome=normalizeStr(f.nome);
+        return (fiscaisEscalados.has(nome) && temFolgasFixasNo5x2(f,data))
+            || (folgantes.has(nome) && fiscalComRegraPropria(f,data));
+    }).map(f=>normalizeStr(f.nome)));
+    const invalidos=nomes.filter(n=>!membros.has(normalizeStr(n)) && !aprendizes.has(normalizeStr(n)) && !fiscaisExcecao.has(normalizeStr(n)));
+    if (invalidos.length) throw new Error('Sem turma 5×2 nesta data: '+invalidos.join(', ')+'. Confira a turma ou a regra individual de quem atua como fiscal.');
 }
 
 let turmaSelecionadaIndex=0;

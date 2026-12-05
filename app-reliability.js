@@ -222,7 +222,7 @@ async function salvarEscalaConfiavel(event) {
             const nomes=indisponiveis.map(f=>f.nome+' ('+motivoIndisponibilidade(f,data)+')').join(', ');
             throw new Error('Indisponíveis nesta data: '+nomes+'. Remova da escala e tente novamente.');
         }
-        const faltam = funcionarios.filter(f => pertenceAoModo(f,data) && f.alerta && !isDeFerias(f,data) && !isDesativado(f,data) && !getObjAusencia(f,data) && !escalados.includes(normalizeStr(f.nome)));
+        const faltam = funcionarios.filter(f => (pertenceAoModo(f) || fiscalComRegraPropria(f,data)) && f.alerta && !isDeFerias(f,data) && !isDesativado(f,data) && !getObjAusencia(f,data) && !escalados.includes(normalizeStr(f.nome)));
         if (faltam.length && !confirm(`Pendentes de alocação: ${faltam.map(f=>f.nome).join(', ')}. Salvar mesmo assim?`)) {
             atualizarStatusSalvamento('pendente','Salvamento cancelado. Alterações NÃO SALVAS; rascunho preservado.'); return;
         }

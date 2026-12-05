@@ -152,6 +152,7 @@ async function main(){
         assert.equal(licenca.permitido,true);
         assert.equal(cfg.cfg_fiscais_padrao[0].nome,'Pessoa');
         assert.match(licenca.erro,/Pessoa.*Licença ou ausência/);
+        cfg.cfg_fiscais_padrao=[];
         escalas.set('2026-12-21',{
             data_escala:'2026-12-21', ultima_atualizacao:'2026-12-08T10:00:00Z', folgas:'Pessoa,Outro nome',
             json_turnos:{t_06:'Equipe'}, json_layout:{turnos:[{id:'t_06'}],tabelas:[]},
@@ -201,6 +202,20 @@ async function main(){
             catch(e) { return e.message.includes('Sem turma'); }
         });
         assert.equal(regraPropria,true);
+        const fiscalSemTurma=await p.evaluate(()=>{
+            const pessoa=funcionarios[0];
+            pessoa.agendas=[{tipo:'agenda',modo:'5x2',regime:'fixa',inicio:'2026-12-01',dias:[0,1]}];
+            fiscaisPadraoConfig=[{nome:pessoa.nome,ent:'06:00',int:'11:00/13:00',sai:'17:00'}];
+            turnosConfig[0].defaultPessoas=pessoa.nome;
+            alertasConfig.turmas5x2=[{inicio:'2026-12-01',turmas:[{membros:['outro']}]}];
+            const padrao=copiarPadraoAtual();
+            const domingo=montarEscalaDoPadrao('2026-12-27',padrao,funcionarios);
+            const terca=montarEscalaDoPadrao('2026-12-29',padrao,funcionarios);
+            document.getElementById('folgas').value=pessoa.nome;
+            validarMembros5x2('2026-12-27',[pessoa.nome]);
+            return {folga:domingo.folgas,trabalha:terca.fiscais[0]?.nome,turno:terca.turnos.t_06};
+        });
+        assert.deepEqual(fiscalSemTurma,{folga:'Pessoa',trabalha:'Pessoa',turno:''});
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

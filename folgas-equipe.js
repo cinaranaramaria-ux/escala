@@ -24,7 +24,7 @@ function desenharFolgasEquipe() {
     for (let dia=1;dia<=dias;dia++) {
         const data=mes+'-'+String(dia).padStart(2,'0');
         const salva=publicadas.has(data);
-        const equipe=funcionarios.filter(f=>!isDesativado(f,data) && (pertenceAoModo(f,data) || (MODO_5X2 && aprendizConfigurado(f))));
+        const equipe=funcionarios.filter(f=>!isDesativado(f,data) && participaDaPrevisao(f,data));
         equipe.forEach(f=>incluir(f.nome));
         const salvos=new Map((publicadas.get(data)||[]).map(n=>[normalizeStr(n),n]));
         for (const f of equipe) {

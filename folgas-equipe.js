@@ -77,7 +77,7 @@ function filtrarFolgasEquipe() {
 }
 
 let abrindoDiaEquipe=false;
-async function editarFolgasDia(data,botao) {
+async function editarFolgasDia(data,botao,retirar) {
     if (abrindoDiaEquipe) return;
     if (!resumoEquipe?.consultaCompleta || !estadoEscala.funcionariosCarregados || !estadoEscala.configCarregada || !data || data.slice(0,7)!==resumoEquipe.mes) return alert('Selecione uma data do mês carregado.');
     abrindoDiaEquipe=true; botao.disabled=true;
@@ -99,6 +99,18 @@ async function editarFolgasDia(data,botao) {
             }
         }
         openTab('cadastrar');
+        if (retirar) {
+            const campoFolgas=document.getElementById('folgas');
+            const atuais=nomesUnicos(campoFolgas.value);
+            const restantes=atuais.filter(nome=>!retirar.has(normalizeStr(nome)));
+            if (restantes.length!==atuais.length) {
+                campoFolgas.value=restantes.join(',');
+                atualizarTagsVisuais('folgas');
+                sincronizarObservacoesFolgaFeriado();
+                atualizarOpcoesDropdown();
+                salvarRascunhoFormularioDebounced();
+            }
+        }
         openMultiSelectModal('folgas','Folgas de '+formatarDataBR(data),'normal');
     } catch(e) { alert('Não foi possível abrir as folgas. '+e.message); }
     finally { abrindoDiaEquipe=false; botao.disabled=false; }
@@ -147,6 +159,7 @@ function revisarFolgasSemPrevisao() {
         campos.disabled=true;
         dialog.oncancel=e=>e.preventDefault();
         const falhas=[];
+        const ajustes=[];
         let removidas=0;
         try {
             await Promise.all([carregarConfiguracoes(),carregarFuncionariosNuvem(false)]);
@@ -156,31 +169,47 @@ function revisarFolgasSemPrevisao() {
                 try {
                     const anterior=consulta.escalas.find(e=>String(e.data_escala).slice(0,10)===data);
                     removidas+=await retirarFolgasDaEscala(data,nomes,anterior);
-                } catch(e) { falhas.push(formatarDataBR(data)+' · '+e.message); }
+                } catch(e) {
+                    falhas.push(formatarDataBR(data)+' · '+e.message);
+                    if (e.ajustarDia) ajustes.push({data,nomes});
+                }
             }
         } catch(e) { falhas.push(e.message); }
         finally {
             await renderizarCalendario();
             lista.replaceChildren();
+            lista.hidden=!ajustes.length;
+            for (const {data,nomes} of ajustes) {
+                const botao=document.createElement('button');
+                botao.type='button'; botao.className='btn-action';
+                botao.textContent='Abrir '+formatarDataBR(data)+' e retirar folga selecionada';
+                botao.onclick=()=>{
+                    dialog.close();
+                    editarFolgasDia(data,botao,nomes);
+                };
+                lista.append(botao);
+            }
             remover.hidden=true;
             status.textContent=removidas+' folga(s) removida(s). '+falhas.join(' | ');
             campos.disabled=false;
             dialog.oncancel=null;
         }
     };
+    lista.hidden=false;
     remover.hidden=false;
     dialog.showModal();
 }
 
 async function retirarFolgasDaEscala(data,nomes,anterior) {
-    if (lerLocal('escala_rascunho_'+data) || (estadoEscala.pendente && estadoEscala.dataFormulario===data)) throw new Error('Há um rascunho. Use Ajustar só este dia.');
+    if (lerLocal('escala_rascunho_'+data) || (estadoEscala.pendente && estadoEscala.dataFormulario===data)) throw Object.assign(new Error('Há um rascunho. Continue pelo ajuste do dia.'),{ajustarDia:true});
     const [atual,rascunho]=await Promise.all([consultarEscala(data),requestJSON(N8N_GET_DRAFT+'?data='+encodeURIComponent(data))]);
-    if (rascunho?.status!=='vazio' || rascunho.payload) throw new Error('Há um rascunho ou a consulta falhou.');
+    if (rascunho?.payload) throw Object.assign(new Error('Há um rascunho compartilhado. Continue pelo ajuste do dia.'),{ajustarDia:true});
+    if (rascunho?.status!=='vazio') throw new Error('Não foi possível consultar o rascunho.');
     if (!atual?.ultima_atualizacao || !mesmaVersao(atual.ultima_atualizacao,anterior?.ultima_atualizacao)) throw new Error('A escala mudou. Confira novamente.');
     const previstas=new Set(nomesFolgaConfigurada(data).map(normalizeStr));
     if ([...nomes].some(nome=>previstas.has(nome))) throw new Error('Uma folga selecionada passou a ser prevista. Revise novamente.');
     const turnos=parseJSONField(atual.json_turnos,null), layout=parseJSONField(atual.json_layout,null);
-    if (!turnos || !layout) throw new Error('Escala antiga. Use Ajustar só este dia.');
+    if (!turnos || !layout) throw Object.assign(new Error('Escala antiga. Continue pelo ajuste do dia.'),{ajustarDia:true});
     validarLayout(layout);
     const folgas=String(atual.folgas || '').split(',').filter(nome=>nome.trim());
     const restantes=folgas.filter(nome=>!nomes.has(normalizeStr(nome)));

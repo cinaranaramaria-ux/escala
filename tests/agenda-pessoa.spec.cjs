@@ -15,6 +15,7 @@ async function main(){
         let row={id:'a',nome:'Pessoa',folga_fixa:JSON.stringify([{tipo:'ciclo',dia:'0',intervalo:21,dataBase:'2026-12-06'}])};
         const escalas=new Map();
         const removidas=[];
+        const rascunhos=new Map();
         await ctx.route('**/*',async route=>{
             const url=new URL(route.request().url());
             if(url.host==='escala.test'){
@@ -37,7 +38,7 @@ async function main(){
                 const rows=[...escalas.values()].filter(e=>data?e.data_escala===data:e.data_escala.startsWith(mes || ''));
                 return route.fulfill({json:rows});
             }
-            const body=ep==='buscar-funcionarios'?[row]:ep==='buscar-configuracoes'?[cfg]:ep==='buscar-rascunho'?{status:'vazio'}:ep==='buscar-escala'?[]:{status:'ok'};
+            const body=ep==='buscar-funcionarios'?[row]:ep==='buscar-configuracoes'?[cfg]:ep==='buscar-rascunho'?(rascunhos.get(url.searchParams.get('data')) || {status:'vazio'}):ep==='buscar-escala'?[]:{status:'ok'};
             return route.fulfill({json:body});
         });
         const p=await ctx.newPage(),erros=[];
@@ -168,6 +169,20 @@ async function main(){
         assert.equal(removidas[0].folgas,'Outro nome');
         assert.deepEqual(removidas[0].json_turnos,{t_06:'Equipe'});
         assert.equal(removidas[0].observacoes,'#000000|Texto da escala');
+        await revisao.getByRole('button',{name:'Fechar',exact:true}).click();
+        rascunhos.set('2026-12-21',{status:'ok',payload:{
+            data_escala:'2026-12-21',turnos:{t_06:'Equipe'},
+            folgas:'Outro nome,Folga do rascunho',observacoes:'Ajuste manual em andamento',
+            json_layout:{turnos:cfg.cfg_turnos,tabelas:[]}
+        }});
+        await p.getByRole('button',{name:'Revisar folgas só publicadas'}).click();
+        await revisao.getByLabel('21/12/2026 · Outro nome',{exact:true}).check();
+        await revisao.getByRole('button',{name:'Remover selecionadas'}).click();
+        await revisao.getByRole('button',{name:'Abrir 21/12/2026 e retirar folga selecionada'}).click();
+        await p.locator('#modalMultiSelect').waitFor();
+        assert.equal(await p.locator('#folgas').inputValue(),'Folga do rascunho');
+        assert.equal(await p.locator('#observacoes').inputValue(),'Ajuste manual em andamento');
+        assert.equal(removidas.length,1,'O atalho não deve publicar automaticamente');
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

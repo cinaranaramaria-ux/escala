@@ -21,6 +21,7 @@ async function main(){
             }
             const ep=url.pathname.split('/').pop().replace(/^5x2-/,'');
             if(ep==='salvar-funcionario') row=route.request().postDataJSON();
+            if(ep==='salvar-configuracoes') Object.assign(cfg,route.request().postDataJSON());
             const body=ep==='buscar-funcionarios'?[row]:ep==='buscar-configuracoes'?[cfg]:ep==='buscar-rascunho'?{status:'vazio'}:ep==='buscar-escala'?[]:{status:'ok'};
             return route.fulfill({json:body});
         });
@@ -81,17 +82,25 @@ async function main(){
             const pessoa=funcionarios[0];
             pessoa.feriasIni='2027-01-04'; pessoa.feriasFim='2027-01-06';
             document.getElementById('data_escala').value='2027-01-06';
-            turnosConfig[0].defaultPessoas=pessoa.nome;
-            document.getElementById('turno_t_06').value=pessoa.nome;
+            document.getElementById('turno_t_06').value='';
             openTab('cadastrar');
             atualizarOpcoesDropdown();
             openMultiSelectModal('turno_t_06','Turno');
             const bloqueado=document.querySelector('#modalCheckboxesList input[value="Pessoa"]').disabled;
             closeMultiSelectModal();
+            const modoPadrao=document.getElementById('editarPadraoAlocacao');
+            modoPadrao.checked=true;
+            openMultiSelectModal('turno_t_06','Turno');
+            const opcao=document.querySelector('#modalCheckboxesList input[value="Pessoa"]');
+            const disponivelNoPadrao=!opcao.disabled && opcao.closest('label').textContent.includes('Em férias');
+            opcao.checked=true;
+            confirmMultiSelect();
+            await salvarPadraoFormulario();
+            modoPadrao.checked=false;
             await salvarEscalaConfiavel();
             const padrao=copiarPadraoAtual();
             return {
-                bloqueado,
+                bloqueado,disponivelNoPadrao,
                 aviso:document.getElementById('alertaFeriasEscala').textContent,
                 erro:document.getElementById('statusSalvamento').textContent,
                 durante:montarEscalaDoPadrao('2027-01-06',padrao,funcionarios).turnos.t_06,
@@ -99,10 +108,27 @@ async function main(){
             };
         });
         assert.equal(duranteFerias.bloqueado,true);
-        assert.match(duranteFerias.aviso,/Em férias.*Pessoa/);
-        assert.match(duranteFerias.erro,/Em férias.*Pessoa/);
+        assert.equal(duranteFerias.disponivelNoPadrao,true);
+        assert.equal(cfg.cfg_turnos[0].defaultPessoas,'Pessoa');
+        assert.match(duranteFerias.aviso,/Pessoa.*Em férias/);
+        assert.match(duranteFerias.erro,/Pessoa.*Em férias/);
         assert.equal(duranteFerias.durante,'');
         assert.equal(duranteFerias.depois,'Pessoa');
+        const licenca=await p.evaluate(async()=>{
+            const pessoa=funcionarios[0];
+            pessoa.feriasIni=pessoa.feriasFim='';
+            pessoa.ausencias=[{ini:'2027-01-06',fim:'2027-01-06',motivo:'Licença'}];
+            const modoPadrao=document.getElementById('editarPadraoAlocacao');
+            modoPadrao.checked=true;
+            openMultiSelectModal('turno_t_06','Turno');
+            const opcao=document.querySelector('#modalCheckboxesList input[value="Pessoa"]');
+            const permitido=!opcao.disabled && opcao.closest('label').textContent.includes('Licença ou ausência');
+            closeMultiSelectModal();
+            await salvarEscalaConfiavel();
+            return {permitido,erro:document.getElementById('statusSalvamento').textContent};
+        });
+        assert.equal(licenca.permitido,true);
+        assert.match(licenca.erro,/Pessoa.*Licença ou ausência/);
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

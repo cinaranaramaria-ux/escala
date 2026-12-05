@@ -217,8 +217,11 @@ async function salvarEscalaConfiavel(event) {
         validarDuplicacoes();
         const data = document.getElementById('data_escala').value;
         const escalados = obterEscaladosGlobais().map(normalizeStr);
-        const emFerias=funcionarios.filter(f=>escalados.includes(normalizeStr(f.nome)) && isDeFerias(f,data));
-        if (emFerias.length) throw new Error('Em férias nesta data: '+emFerias.map(f=>f.nome).join(', ')+'. Remova da escala e tente novamente.');
+        const indisponiveis=funcionarios.filter(f=>escalados.includes(normalizeStr(f.nome)) && motivoIndisponibilidade(f,data));
+        if (indisponiveis.length) {
+            const nomes=indisponiveis.map(f=>f.nome+' ('+motivoIndisponibilidade(f,data)+')').join(', ');
+            throw new Error('Indisponíveis nesta data: '+nomes+'. Remova da escala e tente novamente.');
+        }
         validarMembros5x2(data,obterEscaladosGlobais());
         const faltam = funcionarios.filter(f => pertenceAoModo(f,data) && f.alerta && !isDeFerias(f,data) && !isDesativado(f,data) && !getObjAusencia(f,data) && !escalados.includes(normalizeStr(f.nome)));
         if (faltam.length && !confirm(`Pendentes de alocação: ${faltam.map(f=>f.nome).join(', ')}. Salvar mesmo assim?`)) {

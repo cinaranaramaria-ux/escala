@@ -199,4 +199,6 @@ button.dia-equipe:hover { text-decoration:underline; }
 .alerta-ferias-escala { margin-bottom:15px; padding:12px; border-left:4px solid #ca8a04; border-radius:6px; background:#fef9e7; color:#713f12; }
 .pessoa-em-ferias { background:#f1f5f9; border-color:#cbd5e1; color:#475569; }
 .pessoa-em-ferias span { color:inherit !important; }
-.checkbox-item.pessoa-em-ferias { cursor:not-allowed; }
+.checkbox-item.pessoa-em-ferias:has(:disabled) { cursor:not-allowed; }
+.edicao-padrao { display:flex; gap:8px; align-items:center; margin:0 0 12px; }
+.edicao-padrao input { width:auto; margin:0; }

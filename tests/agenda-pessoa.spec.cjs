@@ -10,6 +10,8 @@ async function main(){
         const ctx=await browser.newContext({viewport:{width:390,height:844}});
         const cfg={cfg_turnos:[{id:'t_06',nome:'Turno',ent:'06:00',int:'',sai:'15:00'}],cfg_tabelas_extras:[],cfg_alertas:{turmas5x2:[
             {inicio:'2026-12-01',turmas:[{id:'b',nome:'B',membros:['a'],dias:[3,5],diaMantido:3,referencias:{a:'2026-12-13'}}]}]}};
+        const primeira=cfg.cfg_alertas.turmas5x2[0];
+        cfg.cfg_alertas.turmas5x2.push({...primeira,inicio:'2026-12-04'}, {...primeira,inicio:'2026-12-08'});
         let row={id:'a',nome:'Pessoa',folga_fixa:JSON.stringify([{tipo:'ciclo',dia:'0',intervalo:21,dataBase:'2026-12-06'}])};
         await ctx.route('**/*',async route=>{
             const url=new URL(route.request().url());
@@ -51,7 +53,10 @@ async function main(){
         assert.deepEqual(await folgas(['2026-12-13','2026-12-20','2026-12-27','2026-12-30','2027-01-01']),[true,false,true,true,false]);
         await p.evaluate(()=>{openTab('previsao');document.getElementById('mes_previsao').value='2026-12';return renderizarCalendario()});
         await p.locator('#painelEquipe summary').click();
-        await p.locator('[data-regra]').last().click();
+        const atalhos=p.locator('#listaEquipe [data-regra]');
+        await atalhos.first().waitFor();
+        assert.deepEqual(await atalhos.evaluateAll(botoes=>botoes.map(b=>b.dataset.vigente)),['2026-12-01','2026-12-20']);
+        await atalhos.last().click();
         assert(await p.locator('#editorRegraEquipe').isVisible());
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await p.locator('#editorRegraEquipe').getByText('Cancelar').click();

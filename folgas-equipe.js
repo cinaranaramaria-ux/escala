@@ -53,11 +53,26 @@ function desenharFolgasEquipe() {
         }
         const datas=new Set(vigencias.values());
         for (const r of f.agendas || []) if (r.modo!=='normal' && r.inicio.startsWith(mes)) datas.add(r.inicio);
-        const periodos=[...datas].sort().filter(data=>turmaColaborador(f,data));
-        const regras=periodos.map(data=>{
+        const periodos=[];
+        let regraAnterior;
+        for (const data of [...datas].sort()) {
             const turma=turmaColaborador(f,data);
-            const quando=periodos.length>1?'Em '+formatarDataBR(data)+' · ':'';
-            return `<small>${escapeHTML(quando+resumoRegra5x2(f,turma,data))}</small><button type="button" data-regra="${escapeHTML(f.id)}" data-vigente="${data}">Editar regra</button>`;
+            if (!turma) {
+                regraAnterior=undefined;
+                continue;
+            }
+            const regra=regraDoPeriodo5x2(f,turma,data);
+            const chave=JSON.stringify(regra);
+            if (chave!==regraAnterior) periodos.push({data,turma,regra});
+            regraAnterior=chave;
+        }
+        const regras=periodos.map(({data,turma,regra})=>{
+            const resumo=resumoRegra5x2(f,turma,data);
+            const quando=periodos.length>1?'Válida desde '+formatarDataBR(data)+' neste mês · ':'';
+            const dias=periodos.length>1 && regra.diasTurma
+                ? ' · Folgas da turma '+regra.diasTurma.map(d=>diasCurtos[d]).join(' e ')+(regra.dataBase?' · Com domingo, mantém '+diasCurtos[regra.diaCasado]:'')
+                : '';
+            return `<small>${escapeHTML(quando+resumo+dias)}</small><button type="button" data-regra="${escapeHTML(f.id)}" data-vigente="${data}">Editar regra</button>`;
         }).join('');
         return `<div class="resumo-regra"><strong>${nome}</strong>${regras || `<small>${escapeHTML(f?resumoRegra5x2(f,null):'Sem cadastro ativo')}</small>`}</div>`;
     }
@@ -67,6 +82,21 @@ function desenharFolgasEquipe() {
         return `<button type="button" class="dia-equipe ${tipo}" data-dia="${data}" data-resumo="${escapeHTML(estado+' · '+motivo)}"><b>${dia} ${semana}</b><small>${escapeHTML(motivo)}</small><small>${escapeHTML(estado)}</small></button>`;
     }).join('') || '<small>Sem folgas no mês</small>'}</div></div>`).join('') + '<p class="equipe-vazia" hidden>Nenhum colaborador encontrado.</p>';
     filtrarFolgasEquipe();
+}
+
+function regraDoPeriodo5x2(f,turma,data) {
+    const agenda=agendaVigente(f,'5x2',data);
+    if (agenda?.regime==='fixa') return {diasFixos:[...agenda.dias].sort()};
+    const cicloIndividual=agenda?.regime==='ciclo';
+    const diasFixos=cicloIndividual?[]:diasFixosDaTurma(f,turma);
+    if (diasFixos.length) return {diasFixos:[...diasFixos].sort()};
+    if (aprendizConfigurado(f)) return cicloIndividual
+        ? {dataBase:agenda.dataBase,intervalo:agenda.intervalo}
+        : {tabelaPropria:true};
+    const dataBase=cicloIndividual?agenda.dataBase:referenciaDomingo5x2(f,turma);
+    const diasTurma=[...turma.dias].sort();
+    if (!dataBase) return {diasTurma};
+    return {diasTurma,dataBase,intervalo:cicloIndividual?agenda.intervalo:7*semanasCiclo5x2(turma,f.id),diaCasado:diaFolgaCasada(turma)};
 }
 
 function filtrarFolgasEquipe() {

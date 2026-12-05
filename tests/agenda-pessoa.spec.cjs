@@ -178,11 +178,13 @@ async function main(){
         await p.getByRole('button',{name:'Revisar folgas só publicadas'}).click();
         await revisao.getByLabel('21/12/2026 · Outro nome',{exact:true}).check();
         await revisao.getByRole('button',{name:'Remover selecionadas'}).click();
-        await revisao.getByRole('button',{name:'Abrir 21/12/2026 e retirar folga selecionada'}).click();
-        await p.locator('#modalMultiSelect').waitFor();
-        assert.equal(await p.locator('#folgas').inputValue(),'Folga do rascunho');
-        assert.equal(await p.locator('#observacoes').inputValue(),'Ajuste manual em andamento');
-        assert.equal(removidas.length,1,'O atalho não deve publicar automaticamente');
+        await p.waitForFunction(()=>document.querySelector('#revisaoFolgasPublicadas [role=status]').textContent.includes('Rascunhos preservados'));
+        assert(await revisao.isVisible());
+        assert(await p.locator('#previsao').isVisible());
+        assert.equal(removidas.length,2);
+        assert.equal(escalas.get('2026-12-21').folgas,'');
+        assert.equal(rascunhos.get('2026-12-21').payload.folgas,'Outro nome,Folga do rascunho');
+        assert.equal(rascunhos.get('2026-12-21').payload.observacoes,'Ajuste manual em andamento');
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

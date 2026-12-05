@@ -160,6 +160,7 @@ function revisarFolgasSemPrevisao() {
         dialog.oncancel=e=>e.preventDefault();
         const falhas=[];
         const ajustes=[];
+        const rascunhosPreservados=[];
         let removidas=0;
         try {
             await Promise.all([carregarConfiguracoes(),carregarFuncionariosNuvem(false)]);
@@ -168,7 +169,9 @@ function revisarFolgasSemPrevisao() {
                 status.textContent='Conferindo '+formatarDataBR(data)+'…';
                 try {
                     const anterior=consulta.escalas.find(e=>String(e.data_escala).slice(0,10)===data);
-                    removidas+=await retirarFolgasDaEscala(data,nomes,anterior);
+                    const resultado=await retirarFolgasDaEscala(data,nomes,anterior);
+                    removidas+=resultado.removidas;
+                    if (resultado.temRascunho) rascunhosPreservados.push(formatarDataBR(data));
                 } catch(e) {
                     falhas.push(formatarDataBR(data)+' · '+e.message);
                     if (e.ajustarDia) ajustes.push({data,nomes});
@@ -190,7 +193,10 @@ function revisarFolgasSemPrevisao() {
                 lista.append(botao);
             }
             remover.hidden=true;
-            status.textContent=removidas+' folga(s) removida(s). '+falhas.join(' | ');
+            const avisoRascunho=rascunhosPreservados.length
+                ? ' Rascunhos preservados em '+rascunhosPreservados.join(', ')+'. Antes de publicá-los, revise as folgas para não repor as que foram removidas.'
+                : '';
+            status.textContent=removidas+' folga(s) removida(s) das escalas publicadas.'+avisoRascunho+(falhas.length?' '+falhas.join(' | '):'');
             campos.disabled=false;
             dialog.oncancel=null;
         }
@@ -201,10 +207,10 @@ function revisarFolgasSemPrevisao() {
 }
 
 async function retirarFolgasDaEscala(data,nomes,anterior) {
-    if (lerLocal('escala_rascunho_'+data) || (estadoEscala.pendente && estadoEscala.dataFormulario===data)) throw Object.assign(new Error('Há um rascunho. Continue pelo ajuste do dia.'),{ajustarDia:true});
+    const temRascunhoLocal=!!lerLocal('escala_rascunho_'+data) || (estadoEscala.pendente && estadoEscala.dataFormulario===data);
     const [atual,rascunho]=await Promise.all([consultarEscala(data),requestJSON(N8N_GET_DRAFT+'?data='+encodeURIComponent(data))]);
-    if (rascunho?.payload) throw Object.assign(new Error('Há um rascunho compartilhado. Continue pelo ajuste do dia.'),{ajustarDia:true});
-    if (rascunho?.status!=='vazio') throw new Error('Não foi possível consultar o rascunho.');
+    if (!rascunho?.payload && rascunho?.status!=='vazio') throw new Error('Não foi possível consultar o rascunho.');
+    const temRascunho=temRascunhoLocal || !!rascunho?.payload;
     if (!atual?.ultima_atualizacao || !mesmaVersao(atual.ultima_atualizacao,anterior?.ultima_atualizacao)) throw new Error('A escala mudou. Confira novamente.');
     const previstas=new Set(nomesFolgaConfigurada(data).map(normalizeStr));
     if ([...nomes].some(nome=>previstas.has(nome))) throw new Error('Uma folga selecionada passou a ser prevista. Revise novamente.');
@@ -228,5 +234,5 @@ async function retirarFolgasDaEscala(data,nomes,anterior) {
     } catch(e) { erroEnvio=e; }
     const salvo=await consultarEscala(data);
     if (!conferirPayload(salvo,payload)) throw erroEnvio || Error('A remoção não foi confirmada. Atualize a consulta.');
-    return folgas.length-restantes.length;
+    return {removidas:folgas.length-restantes.length,temRascunho};
 }

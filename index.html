@@ -136,7 +136,7 @@
     </style>
 <!-- </BLOCO_CSS_ESTILOS> -->
 
-<link rel="stylesheet" href="escala.css?v=20261205-domingos">
+<link rel="stylesheet" href="escala.css?v=20261205-ferias">
 </head>
 <body>
     <h1 class="sr-only">Gerenciador de Escalas</h1>
@@ -276,6 +276,7 @@
             </div>
 
             <div id="alertaFaltando" class="alerta-falta"></div>
+            <div id="alertaFeriasEscala" class="alerta-ferias-escala" role="status" hidden></div>
 
             <form id="escalaForm">
                 <div class="grid">
@@ -644,7 +645,7 @@
     <script src="agenda-pessoa.js?v=2"></script>
     <script src="folgas-equipe.js?v=8"></script>
     <script src="modo-5x2.js?v=20261205-turma-unica"></script>
-    <script src="app-reliability.js?v=20261108-modos"></script>
+    <script src="app-reliability.js?v=20261205-ferias"></script>
     <script>
 /* <BLOCO_JS_UTILITY> */
         // =========================================================================
@@ -2117,7 +2118,7 @@
         function atualizarOpcoesDropdown() {
             const dataEscala = document.getElementById('data_escala')?.value || getHojeISO();
             const escalados = obterEscaladosGlobais().map(n => normalizeStr(n)); 
-            const funcDisponiveis = funcionarios.filter(f => pertenceAoModo(f,dataEscala) && !isDeFerias(f, dataEscala) && !isDesativado(f, dataEscala) && !getObjAusencia(f, dataEscala));
+            const funcDisponiveis = funcionarios.filter(f => pertenceAoModo(f,dataEscala) && !isDesativado(f, dataEscala) && !getObjAusencia(f, dataEscala));
 
             document.querySelectorAll('.func-select').forEach(sel => {
                 const valorAtual = valorSelect(sel); 
@@ -2125,7 +2126,7 @@
 
                 let optionsHTML = '<option value="">-- Selecionar --</option>';
                 const turmaPropria=tabelaJovemAprendiz(tabelasExtrasConfig.find(t=>t.id===sel.closest('.linha-tbl-extra')?.dataset.tbl));
-                let listaSel = MODO_5X2 && turmaPropria ? funcionarios.filter(f=>!isDeFerias(f,dataEscala) && !isDesativado(f,dataEscala) && !getObjAusencia(f,dataEscala)) : [...funcDisponiveis];
+                let listaSel = MODO_5X2 && turmaPropria ? funcionarios.filter(f=>!isDesativado(f,dataEscala) && !getObjAusencia(f,dataEscala)) : [...funcDisponiveis];
 
                 if (valorAtual) {
                     const nVal = normalizeStr(valorAtual);
@@ -2141,10 +2142,12 @@
                     const nFunc = normalizeStr(f.nome);
                     const nVal = normalizeStr(valorAtual);
                     const isOcupado = escalados.includes(nFunc) && nFunc !== nVal;
-                    const disabled = isOcupado ? 'disabled style="color:#64748b;"' : '';
+                    const emFerias = isDeFerias(f,dataEscala);
+                    const disabled = (emFerias || isOcupado) ? 'disabled style="color:#64748b;"' : '';
                     const selected = (nFunc === nVal) ? 'selected' : '';
-                    optionsHTML += `<option value="${escapeHTML(f.nome)}" ${disabled} ${selected}>${escapeHTML(f.nome)}</option>`;
+                    optionsHTML += `<option value="${escapeHTML(f.nome)}" ${disabled} ${selected}>${escapeHTML(f.nome)}${emFerias?' · Em férias':''}</option>`;
                 });
+                sel.classList.toggle('pessoa-em-ferias',listaSel.some(f=>normalizeStr(f.nome)===normalizeStr(valorAtual) && isDeFerias(f,dataEscala)));
                 sel.innerHTML = optionsHTML;
                 if (valorAtual) sel.value = valorAtual;
             });
@@ -2169,6 +2172,14 @@
                 if (valorAtual) sel.value = valorAtual;
             });
 
+            const emFerias=funcionarios.filter(f=>isDeFerias(f,dataEscala) &&
+                (escalados.includes(normalizeStr(f.nome)) || pertenceAoModo(f,dataEscala) || aprendizConfigurado(f)));
+            const alerta=document.getElementById('alertaFeriasEscala');
+            const alocados=emFerias.filter(f=>escalados.includes(normalizeStr(f.nome)));
+            alerta.hidden=!emFerias.length;
+            alerta.textContent=emFerias.length ? 'Em férias nesta data: '+emFerias.map(f=>f.nome).join(', ')+'.'
+                +(alocados.length?' Remova da escala para salvar: '+alocados.map(f=>f.nome).join(', ')+'.':'') : '';
+            for (const campo of camposAlocacao()) if (campo.tagName!=='SELECT') atualizarTagsVisuais(campo.id);
             verificarFaltosos(escalados);
         }
 
@@ -2288,13 +2299,13 @@
                     return pessoasNosTurnos.includes(nFunc) && (!pessoasEmOutrasExcecoes.includes(nFunc) || selecionadosAqui.includes(nFunc));
                 });
             } else {
-                funcDisponiveis = funcionarios.filter(f => pertenceAoModo(f,dataEscala) && !isDeFerias(f, dataEscala) && !isDesativado(f, dataEscala) && !getObjAusencia(f, dataEscala));
+                funcDisponiveis = funcionarios.filter(f => pertenceAoModo(f,dataEscala) && !isDesativado(f, dataEscala) && !getObjAusencia(f, dataEscala));
             }
 
             if (modalTargetInput==='folgas' && modalMode==='normal') {
                 const disponiveis=new Set(funcDisponiveis.map(f=>normalizeStr(f.nome)));
                 for (const f of funcionarios) {
-                    if (!disponiveis.has(normalizeStr(f.nome)) && MODO_5X2 && aprendizConfigurado(f) && !isDesativado(f,dataEscala) && !isDeFerias(f,dataEscala) && !getObjAusencia(f,dataEscala)) {
+                    if (!disponiveis.has(normalizeStr(f.nome)) && MODO_5X2 && aprendizConfigurado(f) && !isDesativado(f,dataEscala) && !getObjAusencia(f,dataEscala)) {
                         funcDisponiveis.push(f);
                         disponiveis.add(normalizeStr(f.nome));
                     }
@@ -2316,11 +2327,12 @@
                 }
 
                 if (mostrar) {
-                    const isChecked = selecionadosAqui.includes(nFunc) ? 'checked' : '';
+                    const emFerias=modalMode!=='todas_pessoas' && isDeFerias(f,dataEscala);
+                    const isChecked = !emFerias && selecionadosAqui.includes(nFunc) ? 'checked' : '';
                     html += `
-                    <label class="checkbox-item" data-nome="${escapeHTML(nFunc)}">
-                        <input type="checkbox" value="${escapeHTML(f.nome)}" ${isChecked}>
-                        <span style="color: ${f.cor !== '#000000' ? f.cor : '#333'}; font-weight: bold;">${escapeHTML(f.nome)}${modalMode === 'normal' && escaladosGeral.includes(nFunc) && !selecionadosAqui.includes(nFunc) ? ' · mover de outro grupo' : ''}</span>
+                    <label class="checkbox-item${emFerias?' pessoa-em-ferias':''}" data-nome="${escapeHTML(nFunc)}">
+                        <input type="checkbox" value="${escapeHTML(f.nome)}" ${isChecked} ${emFerias?'disabled':''}>
+                        <span style="color: ${f.cor !== '#000000' ? f.cor : '#333'}; font-weight: bold;">${escapeHTML(f.nome)}${emFerias?' · Em férias':modalMode === 'normal' && escaladosGeral.includes(nFunc) && !selecionadosAqui.includes(nFunc) ? ' · mover de outro grupo' : ''}</span>
                     </label>`;
                 }
             });
@@ -2375,11 +2387,13 @@
             nomesUnicos(input.value).forEach(nome => {
                 const f = funcionarios.find(x => normalizeStr(x.nome) === normalizeStr(nome));
                 const tag = document.createElement('div'); tag.className = 'tag';
-                tag.style.color = safeColor(f?.cor); tag.style.borderColor = safeColor(f?.cor);
+                const emFerias=f && isDeFerias(f,document.getElementById('data_escala').value);
+                if (emFerias) tag.classList.add('pessoa-em-ferias');
+                else { tag.style.color = safeColor(f?.cor); tag.style.borderColor = safeColor(f?.cor); }
                 const button = document.createElement('button'); button.type = 'button'; button.className = 'remover';
                 button.textContent = '✖'; button.setAttribute('aria-label', `Remover ${nome}`);
                 button.addEventListener('click', () => removeTag(campoId,nome));
-                tag.append(button, document.createTextNode(nome)); container.append(tag);
+                tag.append(button, document.createTextNode(emFerias?nome+' · Em férias':nome)); container.append(tag);
             });
         }
 

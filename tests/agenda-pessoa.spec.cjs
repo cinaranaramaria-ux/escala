@@ -77,6 +77,32 @@ async function main(){
         assert.equal(mensal,'Pessoa');
         await abrir('normal');
         assert.deepEqual(await folgas(['2027-01-04','2027-01-10','2027-01-17']),[false,false,true]);
+        const duranteFerias=await p.evaluate(async()=>{
+            const pessoa=funcionarios[0];
+            pessoa.feriasIni='2027-01-04'; pessoa.feriasFim='2027-01-06';
+            document.getElementById('data_escala').value='2027-01-06';
+            turnosConfig[0].defaultPessoas=pessoa.nome;
+            document.getElementById('turno_t_06').value=pessoa.nome;
+            openTab('cadastrar');
+            atualizarOpcoesDropdown();
+            openMultiSelectModal('turno_t_06','Turno');
+            const bloqueado=document.querySelector('#modalCheckboxesList input[value="Pessoa"]').disabled;
+            closeMultiSelectModal();
+            await salvarEscalaConfiavel();
+            const padrao=copiarPadraoAtual();
+            return {
+                bloqueado,
+                aviso:document.getElementById('alertaFeriasEscala').textContent,
+                erro:document.getElementById('statusSalvamento').textContent,
+                durante:montarEscalaDoPadrao('2027-01-06',padrao,funcionarios).turnos.t_06,
+                depois:montarEscalaDoPadrao('2027-01-07',padrao,funcionarios).turnos.t_06
+            };
+        });
+        assert.equal(duranteFerias.bloqueado,true);
+        assert.match(duranteFerias.aviso,/Em férias.*Pessoa/);
+        assert.match(duranteFerias.erro,/Em férias.*Pessoa/);
+        assert.equal(duranteFerias.durante,'');
+        assert.equal(duranteFerias.depois,'Pessoa');
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

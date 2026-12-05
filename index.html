@@ -136,7 +136,7 @@
     </style>
 <!-- </BLOCO_CSS_ESTILOS> -->
 
-<link rel="stylesheet" href="escala.css?v=20261204-equipe-regras2">
+<link rel="stylesheet" href="escala.css?v=20261204-ficha">
 </head>
 <body>
     <h1 class="sr-only">Gerenciador de Escalas</h1>
@@ -161,7 +161,7 @@
         <option value="cadastrar">📝 Lançar Escala</option>
         <option value="previsao">📆 Calendário e Previsão</option>
         <option value="ausencias">📋 Relatório de Ausências</option>
-        <option value="funcionarios">👥 Base/Regras</option>
+        <option value="funcionarios">👥 Colaboradores</option>
         <option hidden disabled value="turmas5x2">Turmas 5×2</option>
         <option value="configuracoes">⚙️ Regras de Negócio</option>
     </select>
@@ -170,14 +170,14 @@
         <button class="tab-btn" data-tab="cadastrar" onclick="openTab('cadastrar')">📝 Lançar Escala</button>
         <button class="tab-btn" data-tab="previsao" onclick="openTab('previsao')">📆 Calendário e Previsão</button>
         <button class="tab-btn" data-tab="ausencias" onclick="openTab('ausencias')">📋 Relatório de Ausências</button>
-        <button class="tab-btn" data-tab="funcionarios" onclick="openTab('funcionarios')">👥 Base/Regras</button>
+        <button class="tab-btn" data-tab="funcionarios" onclick="openTab('funcionarios')">👥 Colaboradores</button>
         <button class="tab-btn" data-tab="configuracoes" onclick="openTab('configuracoes')">⚙️ Regras de Negócio</button>
         <button hidden class="tab-btn" data-tab="turmas5x2" onclick="openTab('turmas5x2')">Turmas 5×2</button>
     </nav>
     <section id="turmas5x2" class="tab-content print-hide"><div class="card"><h2>Turmas e folgas 5×2</h2>
         <p>Colaboradores, férias e ausências usam o cadastro compartilhado. As folgas semanais deste modo seguem as turmas abaixo.</p>
         <label>Vigência a partir de<input id="turmasInicio" type="date" onchange="carregarTurmasEdicao()"></label>
-        <p id="turmasVersoes"></p><button type="button" class="btn-action" onclick="limparReferenciasDomingo()">Limpar referências de domingo desta vigência</button>
+        <p id="turmasVersoes"></p><button type="button" class="btn-action" onclick="limparReferenciasDomingo()">Limpar referências antigas das turmas</button>
         <div id="turmasLista"></div>
         <div class="status-actions"><button type="button" class="btn-action" onclick="adicionarTurma()">Adicionar turma</button><button id="salvarTurmas" type="button" class="btn-action" onclick="salvarTurmas5x2()">Salvar turmas</button><button type="button" class="btn-action" onclick="recuperarTurmasEdicao()">Recuperar alterações pendentes</button></div><p id="turmasStatus" role="status" aria-live="polite"></p>
         <details><summary>Conferir folgas por data</summary>
@@ -203,7 +203,7 @@
                     <label><span id="rotuloDiaEquipe">Ajustar folgas de uma data</span><input id="diaEquipe" type="date"></label>
                     <button type="button" id="abrirDiaEquipe" class="btn-action" onclick="editarFolgasDia(document.getElementById('diaEquipe').value,this)">Abrir dia</button>
                 </div>
-                <p class="equipe-legenda"><span class="dia-equipe publicada">Publicada</span> Folga na escala salva <span class="dia-equipe prevista">Prevista</span> Folga pelas regras</p>
+                <p class="equipe-legenda">Cada dia mostra a regra atual e a situação da publicação. “Só publicada” e “Falta publicar” indicam diferenças com a escala salva.</p>
                 <div id="listaEquipe"></div>
             </details>
             <div style="display:flex; gap:10px; font-size:0.8rem; margin-bottom:12px; flex-wrap:wrap;">
@@ -239,8 +239,13 @@
     </div>
 
     <dialog id="editorRegraEquipe" class="dialog-equipe" aria-labelledby="tituloRegraEquipe">
-        <h3 id="tituloRegraEquipe"></h3><p></p><fieldset><div class="regra-participante"></div>
-        <div class="status-actions"><button type="button" class="btn-action" data-salvar>Salvar regra 5×2</button><button type="button" onclick="this.closest('dialog').close()">Cancelar</button></div></fieldset>
+        <h3 id="tituloRegraEquipe"></h3><p id="resumoModos"></p><fieldset><div class="regra-participante">
+        <label>Aplicar em<select id="agendaModo"><option value="normal">Somente normal</option><option value="5x2">Somente 5×2</option><option value="ambos">Normal e 5×2</option></select></label>
+        <label>Vigência a partir de<input id="agendaInicio" type="date" required></label>
+        <label>Regra<select id="agendaTipo"><option value="ciclo">Ciclo de domingos</option><option value="fixa">Folgas fixas semanais</option><option value="anterior">Usar regras anteriores deste modo</option></select></label>
+        <div id="agendaCiclo"><label>Domingo de referência<input id="agendaBase" type="date"></label><label>Intervalo em semanas<input id="agendaSemanas" type="number" min="1" step="1"></label></div>
+        <div id="agendaDias" class="turma-dias"></div><p id="agendaPrevia" aria-live="polite"></p></div>
+        <div class="status-actions"><button type="button" class="btn-action" data-salvar>Salvar regra</button><button type="button" onclick="this.closest('dialog').close()">Cancelar</button></div></fieldset>
         <div role="status"></div>
     </dialog>
     <dialog class="dialog-equipe" aria-label="Ajustar folgas de uma data"><form method="dialog" onsubmit="if(event.submitter.value==='abrir') editarFolgasDia(this.elements.dia.value,document.getElementById('abrirDiaEquipe'))">
@@ -415,10 +420,11 @@
     <div id="funcionarios" class="tab-content print-hide">
         <div class="card" style="padding-bottom: 1px;">
             <div class="sticky-top-bar">
-                <h2 style="margin:0;">👥 Regras e Base de Colaboradores</h2>
-                <button type="button" class="btn-action" style="background:#2563eb;" onclick="limparFormularioFuncionario()">➕ Novo Colaborador / Limpar</button>
+                <h2 style="margin:0;">👥 Cadastro de colaboradores</h2>
+                <button type="button" class="btn-action" style="background:#2563eb;" onclick="limparFormularioFuncionario();document.getElementById('dadosCadastro').open=true;document.getElementById('func_nome').focus()">➕ Novo colaborador</button>
             </div>
 
+            <details id="dadosCadastro"><summary>Dados do cadastro, férias e ausências</summary>
             <div style="background: #f1f5f9; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
                 <input type="hidden" id="func_id">
                 <div class="grid grid-3">
@@ -437,7 +443,8 @@
                     <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem;"><input type="checkbox" id="func_alt_ferias" checked style="width:auto;"> Férias</label>
                 </div>
                 
-                <h3 style="font-size: 1rem; margin-top: 15px; color: #1e293b; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px;">🔄 Gerenciador Dinâmico de Regras de Folga</h3>
+                <details><summary>Regras de base anteriores e ciclos em outros dias</summary>
+                <h3 style="font-size: 1rem; margin-top: 15px; color: #1e293b; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px;">Regras de base · folgas fixas e ciclos anteriores</h3>
                 <div style="background:#fff; border:1px solid #cbd5e1; padding:12px; border-radius:8px; margin-bottom:10px;">
                     <div class="grid grid-4" style="align-items:end;">
                         <div>
@@ -472,6 +479,7 @@
                 </div>
                 <div class="tag-container" id="container_regras_folga" style="background:#fff; margin-bottom:15px;"></div>
 
+                </details>
                 <div class="grid" style="margin-top: 15px;">
                     <div>
                         <label>Folgas Extras / Feriado / Banco (Com Descrição)</label>
@@ -518,7 +526,7 @@
 
                 <!-- BOTÃO STICKY SALVAR COLABORADOR -->
                 <button class="btn-main sticky-bottom-btn" onclick="salvarFuncionario()" id="btnSalvarFunc">💾 Salvar Colaborador</button>
-            </div>
+            </div></details>
 
             <div class="search-box">
                 <span class="icon-lupa">🔍</span>
@@ -634,8 +642,9 @@
 <!-- </BLOCO_HTML_ESTRUTURA> -->
 
 
-    <script src="folgas-equipe.js?v=3"></script>
-    <script src="modo-5x2.js?v=20261204-equipe-regras2"></script>
+    <script src="agenda-pessoa.js?v=1"></script>
+    <script src="folgas-equipe.js?v=4"></script>
+    <script src="modo-5x2.js?v=20261204-ficha"></script>
     <script src="app-reliability.js?v=20261108-modos"></script>
     <script>
 /* <BLOCO_JS_UTILITY> */
@@ -1006,9 +1015,9 @@
                     }
 
                     let regrasArr = [];
-                    if (f.folga_fixa && typeof f.folga_fixa === 'string' && f.folga_fixa.startsWith('[')) {
+                    if (Array.isArray(f.folga_fixa) || (typeof f.folga_fixa === 'string' && f.folga_fixa.trimStart().startsWith('['))) {
                         try { 
-                            const parsedRegras = JSON.parse(f.folga_fixa);
+                            const parsedRegras = parseJSONField(f.folga_fixa,[]);
                             regrasArr = parsedRegras.filter(r => r !== null && r !== undefined);
                         } catch(e) {
                             console.error(`[Funcionários] Erro parse folga_fixa (${escapeHTML(f.nome)}):`, e);
@@ -1037,7 +1046,8 @@
                         cor: safeColor(f.cor), 
                         alerta: altIndiv.geral !== false,
                         alertasIndividuais: altIndiv,
-                        regrasFolga: regrasArr,
+                        regrasFolga: regrasArr.filter(r=>r.tipo!=='agenda'),
+                        agendas: regrasArr.filter(r=>r.tipo==='agenda'),
                         folgaFixaAntiga: f.folga_fixa,
                         folgasExtras: feParsed,
                         ausencias: ausParsed,
@@ -1759,7 +1769,7 @@
             const textoOriginal = btn.innerHTML;
             btn.innerHTML = '⏳'; btn.disabled = true;
 
-            const folgaFixaJSON = JSON.stringify(f.regrasFolga);
+            const folgaFixaJSON = JSON.stringify([...f.regrasFolga,...(f.agendas || [])]);
             const folgasExtrasStr = JSON.stringify(f.folgasExtras);
             const jsonExcecoesStr = JSON.stringify(f.ausencias);
             const primeiraCiclo = f.regrasFolga.find(r => r.tipo === 'ciclo');
@@ -1817,7 +1827,14 @@
 
         function getObjRegraFolgaCombinada(func, dataISO) {
             if (isDesativado(func, dataISO) || isDeFerias(func, dataISO) || getObjAusencia(func, dataISO)) return null;
-            if (MODO_5X2 && (diasFixosDaTurma(func,turmaColaborador(func,dataISO)).length || !aprendizConfigurado(func))) return regraTurma(func,dataISO);
+            const agenda=agendaVigente(func,MODO_5X2?'5x2':'normal',dataISO);
+            const dia=new Date(dataISO+'T12:00:00Z').getUTCDay();
+            if (agenda?.regime==='fixa') return agenda.dias.includes(dia)?{tipo:'fixa',desc:'Folga fixa individual'}:null;
+            if (agenda?.regime==='ciclo') {
+                if (MODO_5X2 && turmaColaborador(func,dataISO) && !aprendizConfigurado(func)) return regraTurma(func,dataISO,agenda);
+                if (dia===0) return domingoDeFolga(agenda,dataISO)?{tipo:'ciclo',desc:'Ciclo de '+agenda.intervalo+' dias'}:null;
+            }
+            if (MODO_5X2 && agenda?.regime!=='ciclo' && (diasFixosDaTurma(func,turmaColaborador(func,dataISO)).length || !aprendizConfigurado(func))) return regraTurma(func,dataISO);
             if (!func.regrasFolga || !Array.isArray(func.regrasFolga)) return null;
 
             const dtEsc = new Date(dataISO + 'T00:00:00');
@@ -2627,8 +2644,10 @@
                 if (vencido) {
                     tags = `<span class="chip-folga" style="background:#ef4444; font-size:0.75rem; padding:4px 8px;">⚠️ AVISO VENCIDO - EXCLUIR DA BASE</span>`;
                 } else {
-                    if (MODO_5X2 && turmaColaborador(f,hoje)) tags += `<span class="chip-folga bg-ciclo">5×2 hoje · ${escapeHTML(resumoRegra5x2(f,turmaColaborador(f,hoje)))}</span>`;
-                    if (f.regrasFolga && f.regrasFolga.length > 0) {
+                    const ativa=agendaVigente(f,MODO_5X2?'5x2':'normal',hoje);
+                    if (ativa && ativa.regime!=='anterior') tags += `<span class="chip-folga bg-fixa">${escapeHTML(descricaoAgenda(ativa,hoje))}</span>`;
+                    else if (MODO_5X2 && turmaColaborador(f,hoje)) tags += `<span class="chip-folga bg-ciclo">5×2 hoje · ${escapeHTML(resumoRegra5x2(f,turmaColaborador(f,hoje)))}</span>`;
+                    if (f.regrasFolga && f.regrasFolga.length > 0 && (!ativa || ativa.regime==='anterior')) {
                         f.regrasFolga.forEach(r => {
                             if (!r) return;
                             if (r.tipo==='fixa') tags += `<span class="chip-folga bg-fixa">Fixa (${diasSemanaNome[parseInt(r.dia, 10)].substring(0,3)})</span>`;
@@ -2646,6 +2665,7 @@
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span style="color: ${vencido ? '#991b1b' : f.cor}; font-weight:bold;">${escapeHTML(f.nome)} ${f.alerta ? '🔔' : '🔕'} ${vencido ? '⛔ (DESATIVADO)' : ''}</span>
                         <div style="display:flex; gap:6px;">
+                            <button type="button" class="btn-action" onclick="abrirFichaCiclos(${escapeHTML(JSON.stringify(f.id))},getHojeISO())">Folgas e ciclos</button>
                             <button class="btn-action" style="padding:4px 8px;" onclick="editarFunc(${escapeHTML(JSON.stringify(f.id))})">✏️</button>
                             <button class="btn-danger" style="padding:4px 8px;" onclick="excluirFunc(${escapeHTML(JSON.stringify(f.id))})">X</button>
                         </div>
@@ -2658,6 +2678,7 @@
         function editarFunc(id) {
             const f = funcionarios.find(x => x.id === id);
             if (f) {
+                document.getElementById('dadosCadastro').open=true;
                 document.getElementById('func_id').value = f.id; 
                 document.getElementById('func_nome').value = f.nome;
                 document.getElementById('func_cor').value = f.cor || '#000000'; 
@@ -2952,7 +2973,6 @@
             if (id === 'historico' && consultar) buscarHistorico();
             if (id === 'previsao') renderizarCalendario();
             if (id === 'ausencias') renderizarRelatorioAusencias();
-            if (id === 'turmas5x2') document.querySelectorAll('.participante-regra').forEach((campo,i)=>mostrarRegraParticipante(i,campo));
             if (id === 'configuracoes' && consultar) carregarConfiguracoes().then(()=>{renderTurnosConfigLista();renderTabelasExtrasConfigLista();});
         }
 
@@ -3031,7 +3051,7 @@
                 ferias: document.getElementById('func_alt_ferias')?.checked ?? true
             };
 
-            const folgaFixaJSON = JSON.stringify(regrasFolgaTemp);
+            const folgaFixaJSON = JSON.stringify([...regrasFolgaTemp,...(funcionarios.find(f=>String(f.id)===idInput)?.agendas || [])]);
             const folgasExtras = document.getElementById('func_folgas_extras')?.value || "[]";
             const jsonExcecoes = JSON.stringify(ausenciasTemp); 
             const feriasIni = document.getElementById('func_ferias_ini')?.value || '';

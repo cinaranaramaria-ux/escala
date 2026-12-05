@@ -61,7 +61,9 @@ function diasFixosDaTurma(func,turma) {
 function semanasCiclo5x2(turma,id) {
     return turma?.ciclosSemanas?.[id] ?? 3;
 }
-function resumoRegra5x2(f,turma) {
+function resumoRegra5x2(f,turma,data=getHojeISO()) {
+    const ativa=agendaVigente(f,'5x2',data);
+    if (ativa && ativa.regime!=='anterior') return descricaoAgenda(ativa,data);
     if (!turma) return aprendizConfigurado(f)?'Tabela com regras próprias':'Sem turma nesta data';
     const fixos=diasFixosDaTurma(f,turma);
     if (fixos.length) return 'Folga fixa · '+fixos.map(d=>diasCurtos[d]).join(' e ');
@@ -69,22 +71,22 @@ function resumoRegra5x2(f,turma) {
     const ref=referenciaDomingo5x2(f,turma);
     return `Ciclo de ${7*semanasCiclo5x2(turma,f.id)} dias · ${ref?'Domingo-base '+formatarDataBR(ref)+(turma.referencias?.[f.id]?'':' (do cadastro)'):'Sem domingo-base'}`;
 }
-function regraTurma(func,data) {
+function regraTurma(func,data,agenda=null) {
     const turma=turmaColaborador(func,data);
     if (turma) {
-        const fixos=diasFixosDaTurma(func,turma);
+        const fixos=agenda?[]:diasFixosDaTurma(func,turma);
         if (fixos.length) {
             const dia=new Date(`${data}T12:00:00Z`).getUTCDay();
             return fixos.includes(dia) ? {tipo:'fixa',desc:'Folga fixa individual'} : null;
         }
-        const ref=referenciaDomingo5x2(func,turma);
+        const ref=agenda?.dataBase || referenciaDomingo5x2(func,turma);
         if (ref) {
             const atual=new Date(`${data}T12:00:00Z`),dia=atual.getUTCDay();
             const domingo=new Date(atual);
             domingo.setUTCDate(atual.getUTCDate()-dia);
             const base=new Date(`${ref}T12:00:00Z`);
             const dias=Math.round((domingo-base)/86400000);
-            if (dias>=0 && dias%(7*semanasCiclo5x2(turma,func.id))===0) {
+            if (dias>=0 && dias%(agenda?.intervalo || 7*semanasCiclo5x2(turma,func.id))===0) {
                 return dia===0 || dia===diaFolgaCasada(turma) ? {tipo:'ciclo',desc:`Folga 5×2 — ${turma.nome} (semana de domingo)`} : null;
             }
         }
@@ -106,7 +108,7 @@ function conferirFolgasTurmas() {
         const turma=turmaColaborador(f,data);
         const situacao=isDesativado(f,data) || isDeFerias(f,data) || getObjAusencia(f,data)
             ? 'Indisponível' : folgantes.has(normalizeStr(f.nome)) ? 'Folga prevista' : 'Sem folga prevista';
-        return `<li>${escapeHTML(f.nome)} · ${escapeHTML(turma.nome)} · ${situacao} · ${escapeHTML(resumoRegra5x2(f,turma))}</li>`;
+        return `<li>${escapeHTML(f.nome)} · ${escapeHTML(turma.nome)} · ${situacao} · ${escapeHTML(resumoRegra5x2(f,turma,data))}</li>`;
     });
     const dias=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
     const combinacoes=vigencia.turmas.map(t=>`${escapeHTML(t.nome)} · domingo e ${dias[diaFolgaCasada(t)] || 'dia indefinido'}`).join('<br>');
@@ -119,40 +121,7 @@ function conferirFolgasTurmas() {
         inicio.focus();
     };
 }
-let turmasEdicao=[], baseTurmasEdicao='';
-function abrirRegraDoCalendario(id,data) {
-    const vigencia=vigenciaTurmasNaData(data);
-    if (!vigencia?.turmas.some(t=>t.membros.includes(id))) return;
-    const pessoa=funcionarios.find(f=>String(f.id)===id);
-    const copia=structuredClone(vigencia.turmas);
-    const turma=copia.find(t=>t.membros.includes(id));
-    const dialog=document.getElementById('editorRegraEquipe');
-    dialog.querySelector('h3').textContent=pessoa.nome+' · '+turma.nome;
-    dialog.querySelector('p').textContent='Regra 5×2 da vigência de '+formatarDataBR(vigencia.inicio);
-    const aviso=dialog.querySelector('[role=status]');
-    aviso.textContent='';
-    const salvar=dialog.querySelector('[data-salvar]');
-    montarEditorRegra(dialog.querySelector('.regra-participante'),turma,pessoa);
-    salvar.onclick=async()=>{
-        const inicioEdicao=document.getElementById('turmasInicio').value;
-        const afetaEdicao=vigenciaTurmasNaData(inicioEdicao)?.inicio===vigencia.inicio;
-        if (afetaEdicao && JSON.stringify(turmasEdicao)!==baseTurmasEdicao) {
-            aviso.textContent='Existem alterações pendentes em Turmas 5×2. Salve-as antes de editar pelo calendário.'; return;
-        }
-        dialog.querySelector('fieldset').disabled=true;
-        dialog.oncancel=e=>e.preventDefault();
-        try {
-            validarTurmas(copia);
-            await persistirVigencia5x2(vigencia.inicio,copia);
-            if (afetaEdicao) carregarTurmasEdicao();
-            if (document.getElementById('dataConferenciaTurmas').value) conferirFolgasTurmas();
-            renderizarListaFunc(); atualizarOpcoesDropdown();
-            dialog.close(); desenharFolgasEquipe(); await renderizarCalendario();
-        } catch(e) { aviso.textContent='Alteração não confirmada. '+e.message; }
-        finally { dialog.querySelector('fieldset').disabled=false; dialog.oncancel=null; }
-    };
-    dialog.showModal();
-}
+let turmasEdicao=[];
 function turmasIniciais() { return [{id:'a',nome:'Turma A',dias:[2,4],membros:[]},{id:'b',nome:'Turma B',dias:[3,5],membros:[]}]; }
 function inicializarModoUI() {
     document.getElementById('modoAtualNome').textContent=MODO_5X2 ? 'Escala 5×2' : 'Escala atual';
@@ -170,7 +139,6 @@ function inicializarModoUI() {
         data.min=campo.min; data.max=campo.max; data.value=campo.value;
         data.closest('dialog').showModal();
     };
-    document.querySelector('.equipe-legenda').textContent='O tipo em cada dia vem da regra atual. “Só publicada” e “Falta publicar” indicam diferenças com a escala salva.';
     document.getElementById('turmasInicio').value=getHojeISO();
     carregarTurmasEdicao();
     document.getElementById('turmasStatus').textContent=estadoEscala.configCarregada
@@ -180,7 +148,6 @@ function inicializarModoUI() {
 function carregarTurmasEdicao() {
     const data=document.getElementById('turmasInicio').value;
     turmasEdicao=JSON.parse(JSON.stringify(turmasNaData(data).length ? turmasNaData(data) : turmasIniciais()));
-    baseTurmasEdicao=JSON.stringify(turmasEdicao);
     renderizarTurmasEdicao();
 }
 function renderizarTurmasEdicao() {
@@ -190,58 +157,10 @@ function renderizarTurmasEdicao() {
         <div class="turma-dias">${dias.map((dia,d)=>`<label><input type="checkbox" ${t.dias.includes(d)?'checked':''} onchange="editarDiaTurma(${i},${d},this.checked)">${dia}</label>`).join('')}</div>
         <p>Selecione dois dias de folga.</p><button type="button" class="btn-action" onclick="abrirSeletorTurma(${i})">🔍 Selecionar participantes (${t.membros.length})</button>
         <label>Outra folga na semana de domingo a sábado<select onchange="turmasEdicao[${i}].diaMantido=Number(this.value)">${t.dias.filter(d=>d!==0).map(d=>`<option value="${d}" ${d===diaFolgaCasada(t)?'selected':''}>${dias[d]}</option>`).join('')}</select></label>
-        <details><summary>Regras por participante</summary>
-        <label>Participante<select aria-label="Participante" class="participante-regra" onchange="mostrarRegraParticipante(${i},this)"><option value="">Selecione para consultar ou editar</option>${t.membros.map(id=>`<option value="${escapeHTML(id)}">${escapeHTML(funcionarios.find(f=>String(f.id)===id)?.nome || 'Colaborador indisponível')}</option>`).join('')}</select></label>
-        <div class="regra-participante"></div></details>
         <button type="button" class="btn-danger" onclick="turmasEdicao.splice(${i},1);renderizarTurmasEdicao()">Remover turma desta vigência</button></fieldset>`).join('');
     document.getElementById('turmasVersoes').textContent=versoesTurmas().length ? 'Vigências salvas: '+versoesTurmas().map(v=>formatarDataBR(v.inicio)).join(' · ') : 'Nenhuma vigência salva.';
 }
 function editarDiaTurma(i,d,marcado) { turmasEdicao[i].dias=marcado ? [...new Set([...turmasEdicao[i].dias,d])] : turmasEdicao[i].dias.filter(x=>x!==d); }
-function mostrarRegraParticipante(i,seletor) {
-    const painel=seletor.closest('details').querySelector('.regra-participante');
-    const id=seletor.value, turma=turmasEdicao[i], pessoa=funcionarios.find(f=>String(f.id)===id);
-    painel.replaceChildren();
-    if (!pessoa) return;
-    montarEditorRegra(painel,turma,pessoa);
-    painel.insertAdjacentHTML('beforeend','<button type="button" class="btn-action salvar-regra">Salvar turmas desta vigência</button>');
-    painel.querySelector('.salvar-regra').onclick=async()=>{
-        await salvarTurmas5x2();
-        document.getElementById('turmasStatus').scrollIntoView({block:'center'});
-    };
-}
-function montarEditorRegra(painel,turma,pessoa) {
-    const id=String(pessoa.id);
-    const fonte=fonteFolgas(turma,id), dias=diasFixosCadastro(pessoa);
-    const resumo=dias.map(d=>diasCurtos[d]).join(' e ');
-    painel.innerHTML=`<label>Folga semanal<select class="fonte-folga">
-        <option value="turma">Seguir turma e ciclo de domingos</option>
-        <option value="cadastro" ${!dias.length && fonte!=='cadastro'?'disabled':''}>Usar dias fixos do cadastro${resumo?' · '+resumo:''}</option>
-        ${fonte==='anterior'?'<option value="anterior">Dom e Seg · exceção já salva</option>':''}</select></label>
-        <small>Escolha os dias em Base/Regras → Fixa Semanal. Esse cadastro é compartilhado entre os modos. Sem dias fixos cadastrados, vale a regra da turma.</small>
-        `;
-    const escolha=painel.querySelector('select');
-    escolha.value=fonte;
-    escolha.onchange=()=>{
-        turma.usarFixasCadastro=(turma.usarFixasCadastro || []).filter(x=>x!==id);
-        turma.folgasFixasDomSeg=(turma.folgasFixasDomSeg || []).filter(x=>x!==id);
-        if (escolha.value==='cadastro') turma.usarFixasCadastro.push(id);
-        const salvar=painel.querySelector('.salvar-regra');
-        montarEditorRegra(painel,turma,pessoa);
-        if (salvar) painel.append(salvar);
-    };
-    if (aprendizConfigurado(pessoa) && !diasFixosDaTurma(pessoa,turma).length) {
-        painel.insertAdjacentHTML('beforeend','<p>Esta pessoa segue as regras próprias da tabela complementar.</p>');
-    } else if (!diasFixosDaTurma(pessoa,turma).length) {
-        const ref=referenciaDomingo5x2(pessoa,turma);
-        painel.insertAdjacentHTML('beforeend',`<label>Domingo de referência<input type="date"><small>${ref?'Ciclo a partir de '+escapeHTML(formatarDataBR(ref)):'Sem domingo de referência'}</small></label>`);
-        painel.insertAdjacentHTML('beforeend',`<label>Ciclo de domingos (em semanas)<input type="number" min="1" step="1" value="${Number(semanasCiclo5x2(turma,id))}"><small>3 semanas = trabalha dois domingos e folga o terceiro.</small></label>`);
-        const ciclo=painel.querySelector('input[type=number]');
-        ciclo.oninput=()=>{turma.ciclosSemanas={...turma.ciclosSemanas,[id]:ciclo.valueAsNumber};};
-        const campo=painel.querySelector('input[type=date]');
-        campo.value=turma.referencias?.[id] || '';
-        campo.onchange=()=>definirReferenciaDomingo(turma,id,campo.value,campo);
-    }
-}
 function limparReferenciasDomingo() {
     const status=document.getElementById('turmasStatus');
     const inicio=document.getElementById('turmasInicio').value;
@@ -252,18 +171,6 @@ function limparReferenciasDomingo() {
     for (const turma of turmasEdicao) turma.referencias={};
     renderizarTurmasEdicao();
     status.textContent='Referências de domingo limpas. Clique em Salvar turmas para confirmar a alteração.';
-}
-function definirReferenciaDomingo(turma,id,data,campo) {
-    if(data && new Date(`${data}T12:00:00Z`).getUTCDay()!==0) {
-        if(campo) campo.value=turma.referencias?.[id] || '';
-        return alert('Escolha um domingo como referência.');
-    }
-    turma.referencias={...turma.referencias,[id]:data};
-    if(campo) {
-        const pessoa=funcionarios.find(f=>String(f.id)===id);
-        const referencia=pessoa && referenciaDomingo5x2(pessoa,turma);
-        campo.nextElementSibling.textContent=referencia ? `Ciclo de domingos a partir de ${formatarDataBR(referencia)}${data ? '' : ' (cadastro individual)'}` : 'Sem domingo de referência';
-    }
 }
 function editarMembroTurma(i,id,marcado) {
     const outra=turmasEdicao.findIndex((t,j)=>j!==i && t.membros.includes(id));
@@ -310,8 +217,7 @@ async function salvarTurmas5x2() {
         gravarLocal('turmas_edicao',JSON.stringify({inicio,turmas:turmasEdicao}));
         await persistirVigencia5x2(inicio,turmasEdicao);
         removerLocal('turmas_edicao');
-        baseTurmasEdicao=JSON.stringify(turmasEdicao);
-        if (document.getElementById('dataConferenciaTurmas').value) conferirFolgasTurmas();
+            if (document.getElementById('dataConferenciaTurmas').value) conferirFolgasTurmas();
         status.textContent='Turmas salvas e confirmadas. A nova regra vale a partir de '+formatarDataBR(inicio)+'.';
         renderizarTurmasEdicao(); atualizarOpcoesDropdown(); renderizarCalendario();
     } catch(e) { status.textContent='NÃO SALVO: '+e.message; }

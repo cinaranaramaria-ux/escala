@@ -24,11 +24,6 @@ function desenharFolgasEquipe() {
         const salva=publicadas.has(data);
         const equipe=funcionarios.filter(f=>!isDesativado(f,data) && (pertenceAoModo(f,data) || (MODO_5X2 && aprendizConfigurado(f))));
         equipe.forEach(f=>incluir(f.nome));
-        if (!MODO_5X2) {
-            const nomes=salva?publicadas.get(data):nomesFolgaConfigurada(data,equipe);
-            for (const nome of nomes) incluir(nome).dias.push({data,salva,dia});
-            continue;
-        }
         const vigencia=vigenciaTurmasNaData(data);
         if (vigencia && !vigencias.has(vigencia.inicio)) vigencias.set(vigencia.inicio,data);
         const salvos=new Map((publicadas.get(data)||[]).map(n=>[normalizeStr(n),n]));
@@ -39,7 +34,7 @@ function desenharFolgasEquipe() {
             let motivo;
             if (extra) motivo=extra.feriadoRef?'Compensação de feriado':'Extra/banco';
             else if (regra.tipo==='ciclo') motivo=regra.desc.includes('semana de domingo') && new Date(data+'T12:00:00').getDay()!==0?'Casada com domingo':'Ciclo';
-            else motivo=turma && !diasFixosDaTurma(f,turma).length && !aprendizConfigurado(f)?'Fixa da turma':'Fixa individual';
+            else motivo=MODO_5X2 && regra.desc!=='Folga fixa individual' && turma && !diasFixosDaTurma(f,turma).length && !aprendizConfigurado(f)?'Fixa da turma':'Fixa individual';
             const publicada=salvos.delete(normalizeStr(f.nome));
             incluir(f.nome).dias.push({data,dia,salva:publicada,motivo,estado:publicada?'Publicada':salva?'Falta publicar':'Prevista'});
         }
@@ -49,21 +44,27 @@ function desenharFolgasEquipe() {
     const linhas=[...pessoas.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
     function identificacao(p) {
         const nome=escapeHTML(p.nome);
-        if (!MODO_5X2) return `<strong>${nome}</strong>`;
+
         const f=funcionarios.find(item=>normalizeStr(item.nome)===normalizeStr(p.nome));
-        const periodos=[...vigencias.values()].filter(data=>f && turmaColaborador(f,data));
+        const dataPadrao=campo.value;
+        if (!MODO_5X2 || !f || ![...vigencias.values()].some(d=>turmaColaborador(f,d))) {
+            const descricao=f?resumoPessoaNoModo(f,MODO_5X2?'5x2':'normal',dataPadrao,null):'Sem cadastro ativo';
+            return `<div class="resumo-regra"><strong>${nome}</strong><small>${escapeHTML(descricao)}</small>${f?`<button type="button" data-regra="${escapeHTML(f.id)}" data-vigente="${dataPadrao}">Folgas e ciclos</button>`:''}</div>`;
+        }
+        const datas=new Set(vigencias.values());
+        for (const r of f.agendas || []) if (r.modo!=='normal' && r.inicio.startsWith(mes)) datas.add(r.inicio);
+        const periodos=[...datas].sort().filter(data=>turmaColaborador(f,data));
         const regras=periodos.map(data=>{
             const turma=turmaColaborador(f,data);
-            const quando=vigencias.size>1?'Desde '+formatarDataBR(vigenciaTurmasNaData(data).inicio)+' · ':'';
-            return `<small>${escapeHTML(quando+resumoRegra5x2(f,turma))}</small><button type="button" data-regra="${escapeHTML(f.id)}" data-vigente="${data}">Editar regra</button>`;
+            const quando=periodos.length>1?'Em '+formatarDataBR(data)+' · ':'';
+            return `<small>${escapeHTML(quando+resumoRegra5x2(f,turma,data))}</small><button type="button" data-regra="${escapeHTML(f.id)}" data-vigente="${data}">Editar regra</button>`;
         }).join('');
         return `<div class="resumo-regra"><strong>${nome}</strong>${regras || `<small>${escapeHTML(f?resumoRegra5x2(f,null):'Sem cadastro ativo')}</small>`}</div>`;
     }
     lista.innerHTML=linhas.map(p=>`<div class="linha-equipe" data-nome="${escapeHTML(normalizeStr(p.nome))}">${identificacao(p)}<div>${p.dias.map(({data,salva,dia,motivo,estado})=>{
         const tipo=salva?'publicada':'prevista';
         const semana=['dom','seg','ter','qua','qui','sex','sáb'][new Date(data+'T12:00:00').getDay()];
-        if (MODO_5X2) return `<button type="button" class="dia-equipe ${tipo}" data-dia="${data}" data-resumo="${escapeHTML(estado+' · '+motivo)}"><b>${dia} ${semana}</b><small>${escapeHTML(motivo)}</small><small>${escapeHTML(estado)}</small></button>`;
-        return `<button type="button" class="dia-equipe ${tipo}" data-dia="${data}" aria-label="Ajustar folgas de ${formatarDataBR(data)}, folga ${tipo} de ${escapeHTML(p.nome)}">${dia} <small>${semana}</small></button>`;
+        return `<button type="button" class="dia-equipe ${tipo}" data-dia="${data}" data-resumo="${escapeHTML(estado+' · '+motivo)}"><b>${dia} ${semana}</b><small>${escapeHTML(motivo)}</small><small>${escapeHTML(estado)}</small></button>`;
     }).join('') || '<small>Sem folgas no mês</small>'}</div></div>`).join('') + '<p class="equipe-vazia" hidden>Nenhum colaborador encontrado.</p>';
     filtrarFolgasEquipe();
 }
@@ -111,7 +112,7 @@ async function editarFolgasDia(data,botao) {
 document.getElementById('listaEquipe').addEventListener('click',e=>{
     const botao=e.target.closest('button[data-dia]');
     const editar=e.target.closest('[data-regra]');
-    if (MODO_5X2 && editar) return abrirRegraDoCalendario(editar.dataset.regra,editar.dataset.vigente);
+    if (editar) return abrirFichaCiclos(editar.dataset.regra,editar.dataset.vigente);
     if (!botao) return;
     if (!MODO_5X2) return editarFolgasDia(botao.dataset.dia,botao);
     const data=botao.dataset.dia;
@@ -121,10 +122,10 @@ document.getElementById('listaEquipe').addEventListener('click',e=>{
     const dialog=document.getElementById('detalheFolga5x2');
     dialog.querySelector('h3').textContent=linha.querySelector('strong').textContent+' · '+formatarDataBR(data);
     dialog.querySelector('p').textContent=botao.dataset.resumo;
-    dialog.querySelector('small').textContent=f?'Regra vigente · '+resumoRegra5x2(f,turma):'Sem cadastro ativo';
+    dialog.querySelector('small').textContent=f?'Regra vigente · '+resumoRegra5x2(f,turma,data):'Sem cadastro ativo';
     const regra=dialog.querySelector('[data-alterar]');
-    regra.hidden=!turma;
-    regra.onclick=()=>{dialog.close();abrirRegraDoCalendario(f.id,data);};
+    regra.hidden=!f;
+    regra.onclick=()=>{dialog.close();abrirFichaCiclos(f.id,data);};
     dialog.querySelector('[data-ajustar]').onclick=()=>{dialog.close();editarFolgasDia(data,botao);};
     dialog.showModal();
 });

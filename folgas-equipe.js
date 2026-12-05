@@ -1,8 +1,11 @@
-let pedidoCalendario=0, resumoEquipe=null;
+let pedidoCalendario=0, resumoEquipe=null, folgasSemPrevisao=[];
 
 function desenharFolgasEquipe() {
     if (!document.getElementById('painelEquipe').open) return;
     const lista=document.getElementById('listaEquipe');
+    const revisar=document.getElementById('revisarFolgasPublicadas');
+    revisar.hidden=true;
+    folgasSemPrevisao=[];
     if (!resumoEquipe || !resumoEquipe.consultaCompleta || !estadoEscala.funcionariosCarregados || !estadoEscala.configCarregada) {
         lista.textContent=resumoEquipe ? 'Não foi possível conferir a equipe e as escalas do mês. Atualize o calendário.' : 'Carregando folgas…';
         return;
@@ -35,7 +38,10 @@ function desenharFolgasEquipe() {
             const publicada=salvos.delete(normalizeStr(f.nome));
             incluir(f.nome).dias.push({data,dia,salva:publicada,motivo,estado:publicada?'Publicada':salva?'Falta publicar':'Prevista'});
         }
-        for (const nome of salvos.values()) incluir(nome).dias.push({data,dia,salva:true,motivo:'Só publicada',estado:'Origem não registrada'});
+        for (const nome of salvos.values()) {
+            incluir(nome).dias.push({data,dia,salva:true,motivo:'Só publicada',estado:'Sem regra atual'});
+            folgasSemPrevisao.push({data,nome});
+        }
 
     }
     const linhas=[...pessoas.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
@@ -54,6 +60,7 @@ function desenharFolgasEquipe() {
         const destaque=semana==='dom'?' domingo':'';
         return `<button type="button" class="dia-equipe ${tipo}${destaque}" data-dia="${data}" data-resumo="${escapeHTML(estado+' · '+motivo)}"><b>${dia} ${semana}</b><small>${escapeHTML(motivo)}</small><small>${escapeHTML(estado)}</small></button>`;
     }).join('') || '<small>Sem folgas no mês</small>'}</div></div>`).join('') + '<p class="equipe-vazia" hidden>Nenhum colaborador encontrado.</p>';
+    revisar.hidden=!folgasSemPrevisao.length;
     filtrarFolgasEquipe();
 }
 
@@ -117,3 +124,80 @@ document.getElementById('listaEquipe').addEventListener('click',e=>{
     dialog.querySelector('[data-ajustar]').onclick=()=>{dialog.close();editarFolgasDia(data,botao);};
     dialog.showModal();
 });
+
+function revisarFolgasSemPrevisao() {
+    const consulta=resumoEquipe;
+    const casos=folgasSemPrevisao;
+    if (!consulta?.consultaCompleta || !casos.length) return;
+    const dialog=document.getElementById('revisaoFolgasPublicadas');
+    const lista=dialog.querySelector('[data-casos]');
+    const status=dialog.querySelector('[role=status]');
+    const campos=dialog.querySelector('fieldset');
+    const remover=dialog.querySelector('[data-remover]');
+    status.textContent='';
+    lista.innerHTML=casos.map(({data,nome},i)=>`<label class="checkbox-item"><input type="checkbox" value="${i}"> ${formatarDataBR(data)} · ${escapeHTML(nome)}</label>`).join('');
+    remover.onclick=async()=>{
+        const porData=new Map();
+        for (const campo of lista.querySelectorAll('input:checked')) {
+            const caso=casos[Number(campo.value)];
+            if (!porData.has(caso.data)) porData.set(caso.data,new Set());
+            porData.get(caso.data).add(normalizeStr(caso.nome));
+        }
+        if (!porData.size) { status.textContent='Marque pelo menos uma folga.'; return; }
+        campos.disabled=true;
+        dialog.oncancel=e=>e.preventDefault();
+        const falhas=[];
+        let removidas=0;
+        try {
+            await Promise.all([carregarConfiguracoes(),carregarFuncionariosNuvem(false)]);
+            if (!estadoEscala.configCarregada || !estadoEscala.funcionariosCarregados) throw new Error('Não foi possível conferir as regras atuais.');
+            for (const [data,nomes] of porData) {
+                status.textContent='Conferindo '+formatarDataBR(data)+'…';
+                try {
+                    const anterior=consulta.escalas.find(e=>String(e.data_escala).slice(0,10)===data);
+                    removidas+=await retirarFolgasDaEscala(data,nomes,anterior);
+                } catch(e) { falhas.push(formatarDataBR(data)+' · '+e.message); }
+            }
+        } catch(e) { falhas.push(e.message); }
+        finally {
+            await renderizarCalendario();
+            lista.replaceChildren();
+            remover.hidden=true;
+            status.textContent=removidas+' folga(s) removida(s). '+falhas.join(' | ');
+            campos.disabled=false;
+            dialog.oncancel=null;
+        }
+    };
+    remover.hidden=false;
+    dialog.showModal();
+}
+
+async function retirarFolgasDaEscala(data,nomes,anterior) {
+    if (lerLocal('escala_rascunho_'+data) || (estadoEscala.pendente && estadoEscala.dataFormulario===data)) throw new Error('Há um rascunho. Use Ajustar só este dia.');
+    const [atual,rascunho]=await Promise.all([consultarEscala(data),requestJSON(N8N_GET_DRAFT+'?data='+encodeURIComponent(data))]);
+    if (rascunho?.status!=='vazio' || rascunho.payload) throw new Error('Há um rascunho ou a consulta falhou.');
+    if (!atual?.ultima_atualizacao || !mesmaVersao(atual.ultima_atualizacao,anterior?.ultima_atualizacao)) throw new Error('A escala mudou. Confira novamente.');
+    const previstas=new Set(nomesFolgaConfigurada(data).map(normalizeStr));
+    if ([...nomes].some(nome=>previstas.has(nome))) throw new Error('Uma folga selecionada passou a ser prevista. Revise novamente.');
+    const turnos=parseJSONField(atual.json_turnos,null), layout=parseJSONField(atual.json_layout,null);
+    if (!turnos || !layout) throw new Error('Escala antiga. Use Ajustar só este dia.');
+    validarLayout(layout);
+    const folgas=String(atual.folgas || '').split(',').filter(nome=>nome.trim());
+    const restantes=folgas.filter(nome=>!nomes.has(normalizeStr(nome)));
+    if (restantes.length===folgas.length) throw new Error('Nenhuma folga selecionada consta na escala atual.');
+    const payload={
+        data_escala:data, folgas:restantes.join(','), json_turnos:turnos,json_layout:layout,
+        fiscais:atual.fiscais || '', observacoes:atual.observacoes || '',
+        json_excecoes_horario:JSON.stringify(parseJSONField(atual.json_excecoes_horario,[])),
+        json_tabelas_extras:JSON.stringify(parseJSONField(atual.json_tabelas_extras,{})),
+        expected_updated_at:atual.ultima_atualizacao,save_request_id:crypto.randomUUID()
+    };
+    let erroEnvio;
+    try {
+        const resposta=await requestJSON(N8N_WEBHOOK_URL,{method:'POST',body:JSON.stringify(payload)});
+        if (resposta?.status!=='sucesso') erroEnvio=Error('A alteração não foi aceita. Atualize a consulta.');
+    } catch(e) { erroEnvio=e; }
+    const salvo=await consultarEscala(data);
+    if (!conferirPayload(salvo,payload)) throw erroEnvio || Error('A remoção não foi confirmada. Atualize a consulta.');
+    return folgas.length-restantes.length;
+}

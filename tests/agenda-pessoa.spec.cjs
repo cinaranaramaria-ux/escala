@@ -13,6 +13,8 @@ async function main(){
         const primeira=cfg.cfg_alertas.turmas5x2[0];
         cfg.cfg_alertas.turmas5x2.push({...primeira,inicio:'2026-12-04'}, {...primeira,inicio:'2026-12-08'});
         let row={id:'a',nome:'Pessoa',folga_fixa:JSON.stringify([{tipo:'ciclo',dia:'0',intervalo:21,dataBase:'2026-12-06'}])};
+        const escalas=new Map();
+        const removidas=[];
         await ctx.route('**/*',async route=>{
             const url=new URL(route.request().url());
             if(url.host==='escala.test'){
@@ -22,6 +24,19 @@ async function main(){
             const ep=url.pathname.split('/').pop().replace(/^5x2-/,'');
             if(ep==='salvar-funcionario') row=route.request().postDataJSON();
             if(ep==='salvar-configuracoes') Object.assign(cfg,route.request().postDataJSON());
+            if(ep==='gerar-escala'){
+                const payload=route.request().postDataJSON(), anterior=escalas.get(payload.data_escala);
+                assert.equal(payload.expected_updated_at,anterior.ultima_atualizacao);
+                const saved={...anterior,...payload,ultima_atualizacao:'2026-12-08T10:01:00Z'};
+                escalas.set(payload.data_escala,saved);
+                removidas.push(payload);
+                return route.fulfill({json:{status:'sucesso',saved}});
+            }
+            if(ep==='buscar-escala'){
+                const data=url.searchParams.get('data'), mes=url.searchParams.get('mes');
+                const rows=[...escalas.values()].filter(e=>data?e.data_escala===data:e.data_escala.startsWith(mes || ''));
+                return route.fulfill({json:rows});
+            }
             const body=ep==='buscar-funcionarios'?[row]:ep==='buscar-configuracoes'?[cfg]:ep==='buscar-rascunho'?{status:'vazio'}:ep==='buscar-escala'?[]:{status:'ok'};
             return route.fulfill({json:body});
         });
@@ -136,6 +151,23 @@ async function main(){
         assert.equal(licenca.permitido,true);
         assert.equal(cfg.cfg_fiscais_padrao[0].nome,'Pessoa');
         assert.match(licenca.erro,/Pessoa.*Licença ou ausência/);
+        escalas.set('2026-12-21',{
+            data_escala:'2026-12-21', ultima_atualizacao:'2026-12-08T10:00:00Z', folgas:'Pessoa,Outro nome',
+            json_turnos:{t_06:'Equipe'}, json_layout:{turnos:[{id:'t_06'}],tabelas:[]},
+            fiscais:'Fiscal|08:00||17:00|manha', observacoes:'#000000|Texto da escala'
+        });
+        await abrir('5x2');
+        await p.evaluate(()=>{openTab('previsao');document.getElementById('mes_previsao').value='2026-12';return renderizarCalendario();});
+        await p.locator('#painelEquipe summary').click();
+        await p.getByRole('button',{name:'Revisar folgas só publicadas'}).click();
+        const revisao=p.locator('#revisaoFolgasPublicadas');
+        await revisao.getByLabel('21/12/2026 · Pessoa',{exact:true}).check();
+        await revisao.getByRole('button',{name:'Remover selecionadas'}).click();
+        await p.waitForFunction(()=>document.querySelector('#revisaoFolgasPublicadas [role=status]').textContent.includes('1 folga(s) removida(s)'));
+        assert.equal(removidas.length,1);
+        assert.equal(removidas[0].folgas,'Outro nome');
+        assert.deepEqual(removidas[0].json_turnos,{t_06:'Equipe'});
+        assert.equal(removidas[0].observacoes,'#000000|Texto da escala');
         assert.deepEqual(erros,[]);
         console.log('OK: legado, modo compartilhado, separação por modo, vigência, domingo casado e ficha no calendário móvel.');
     }finally{await browser.close();}

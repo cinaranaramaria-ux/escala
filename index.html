@@ -203,6 +203,7 @@
                     <button type="button" id="abrirDiaEquipe" class="btn-action" onclick="editarFolgasDia(document.getElementById('diaEquipe').value,this)">Abrir dia</button>
                 </div>
                 <p class="equipe-legenda">Cada dia mostra a regra atual e a situação da publicação. “Só publicada” e “Falta publicar” indicam diferenças com a escala salva.</p>
+                <button type="button" class="btn-action" id="revisarFolgasPublicadas" onclick="revisarFolgasSemPrevisao()" hidden>Revisar folgas só publicadas</button>
                 <div id="listaEquipe"></div>
             </details>
             <div style="display:flex; gap:10px; font-size:0.8rem; margin-bottom:12px; flex-wrap:wrap;">
@@ -237,6 +238,14 @@
         </div>
     </div>
 
+    <dialog id="revisaoFolgasPublicadas" class="dialog-equipe" aria-labelledby="tituloRevisaoFolgas">
+        <h3 id="tituloRevisaoFolgas">Folgas só publicadas</h3>
+        <p>Marque o que deseja retirar da escala salva. Isso não coloca a pessoa em nenhum turno.</p>
+        <fieldset><div class="checkbox-list" data-casos></div>
+            <div class="status-actions"><button type="button" class="btn-danger" data-remover>Remover selecionadas</button><button type="button" onclick="this.closest('dialog').close()">Fechar</button></div>
+        </fieldset>
+        <p role="status"></p>
+    </dialog>
     <dialog id="editorRegraEquipe" class="dialog-equipe" aria-labelledby="tituloRegraEquipe">
         <h3 id="tituloRegraEquipe"></h3><p id="resumoModos"></p><fieldset><div class="regra-participante">
         <label>Aplicar em<select id="agendaModo"><option value="normal">Somente normal</option><option value="5x2">Somente 5×2</option><option value="ambos">Normal e 5×2</option></select></label>
@@ -646,7 +655,7 @@
 
 
     <script src="agenda-pessoa.js?v=2"></script>
-    <script src="folgas-equipe.js?v=8"></script>
+    <script src="folgas-equipe.js?v=9"></script>
     <script src="modo-5x2.js?v=20261205-turma-unica"></script>
     <script src="app-reliability.js?v=20261207-padrao"></script>
     <script>

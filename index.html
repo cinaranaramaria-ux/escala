@@ -136,7 +136,7 @@
     </style>
 <!-- </BLOCO_CSS_ESTILOS> -->
 
-<link rel="stylesheet" href="escala.css?v=20261207-padrao">
+<link rel="stylesheet" href="escala.css?v=20261207-acesso-padrao">
 </head>
 <body>
     <h1 class="sr-only">Gerenciador de Escalas</h1>
@@ -275,7 +275,7 @@
                 </div>
             </div>
 
-            <label class="edicao-padrao"><input id="editarPadraoAlocacao" type="checkbox" onchange="atualizarOpcoesDropdown()"> Incluir pessoas indisponíveis ao editar o padrão</label>
+            <label class="edicao-padrao"><input id="editarPadraoAlocacao" type="checkbox" data-edicao-padrao onchange="alternarEdicaoPadrao(this)"> Permitir férias e licenças no padrão</label>
             <div id="alertaFaltando" class="alerta-falta"></div>
             <div id="alertaFeriasEscala" class="alerta-ferias-escala" role="status" hidden></div>
 
@@ -295,6 +295,7 @@
                     <details class="form-section full">
                         <summary>🛡️ Fiscais de loja <span class="hint">Horários individuais</span><span class="form-section-count" id="sectionCountFiscais">0 pessoas</span></summary>
                         <div class="form-section-content form-section-fiscais">
+                            <label class="edicao-padrao"><input type="checkbox" data-edicao-padrao onchange="alternarEdicaoPadrao(this)"> Permitir férias e licenças no padrão de fiscais</label>
                             <div id="containerFiscais" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px;"></div>
                             <button type="button" onclick="addFiscalUI()" class="btn-action">+ Adicionar Fiscal</button>
                             <input type="hidden" id="fiscais" name="fiscais">
@@ -387,6 +388,7 @@
                 <span class="icon-lupa">🔍</span>
                 <input type="text" id="modalMultiSelectBusca" placeholder="Buscar colaborador..." oninput="filtrarModalCheckboxes()">
             </div>
+            <label id="edicaoPadraoSelecao" class="edicao-padrao" hidden><input type="checkbox" data-edicao-padrao onchange="alternarEdicaoPadrao(this)"> Permitir férias e licenças no padrão</label>
             <div id="modalCheckboxesList" class="checkbox-list"></div>
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button type="button" class="btn-danger" style="background:#64748b;" onclick="closeMultiSelectModal()">Cancelar</button>
@@ -2120,6 +2122,16 @@
             return document.getElementById('editarPadraoAlocacao').checked;
         }
 
+        function alternarEdicaoPadrao(campo) {
+            for (const opcao of document.querySelectorAll('[data-edicao-padrao]')) opcao.checked=campo.checked;
+            atualizarOpcoesDropdown();
+            if (campo.closest('#modalMultiSelect')) {
+                const marcados=[...document.querySelectorAll('#modalCheckboxesList input:checked')].map(opcao=>normalizeStr(opcao.value));
+                renderModalCheckboxes(marcados);
+                filtrarModalCheckboxes();
+            }
+        }
+
         function motivoIndisponibilidade(func, data) {
             if (isDeFerias(func,data)) return 'Em férias';
             if (getObjAusencia(func,data)) return 'Licença ou ausência';
@@ -2269,6 +2281,7 @@
             if (titleEl) titleEl.innerText = titulo;
             const buscaEl = document.getElementById('modalMultiSelectBusca');
             if (buscaEl) buscaEl.value = '';
+            document.getElementById('edicaoPadraoSelecao').hidden=campoId==='folgas' || !['normal','excecao'].includes(mode);
             renderModalCheckboxes();
             const modalEl = document.getElementById('modalMultiSelect');
             if (modalEl) modalEl.style.display = 'flex';
@@ -2279,11 +2292,11 @@
             if (modalEl) modalEl.style.display = 'none';
         }
 
-        function renderModalCheckboxes() {
+        function renderModalCheckboxes(marcados) {
             if (modalMode === 'turma5x2') { renderizarSeletorTurma(); return; }
             const hiddenInput = document.getElementById(modalTargetInput);
             if (!hiddenInput) return;
-            const selecionadosAqui = hiddenInput.value ? hiddenInput.value.split(',').map(n => normalizeStr(n)) : [];
+            const selecionadosAqui = marcados ?? nomesUnicos(hiddenInput.value).map(normalizeStr);
             const escaladosGeral = obterEscaladosGlobais().map(n => normalizeStr(n));
             const dataEscala = document.getElementById('data_escala')?.value || getHojeISO();
 

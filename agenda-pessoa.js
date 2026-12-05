@@ -2,14 +2,18 @@
 function agendaVigente(pessoa,modo,data) {
     let ativa=null;
     for (const regra of pessoa.agendas || []) {
-        if ((regra.modo===modo || regra.modo==='ambos') && regra.inicio<=data && (!ativa || regra.inicio>=ativa.inicio)) ativa=regra;
+        if ((regra.modo===modo || regra.modo==='ambos') && (modo==='5x2' || regra.inicio<=data) && (!ativa || regra.inicio>=ativa.inicio)) ativa=regra;
     }
     return ativa;
 }
 
 function atualizarAgenda(agendas,nova) {
     const resultado=[];
-    for (const regra of agendas) {
+    for (let regra of agendas) {
+        if (nova.modo!=='normal' && regra.modo!=='normal') {
+            if (regra.modo==='5x2') continue;
+            regra={...regra,modo:'normal'};
+        }
         if (regra.inicio!==nova.inicio || (regra.modo!==nova.modo && regra.modo!=='ambos' && nova.modo!=='ambos')) resultado.push(regra);
         else if (regra.modo==='ambos' && nova.modo!=='ambos') resultado.push({...regra,modo:nova.modo==='normal'?'5x2':'normal'});
     }
@@ -56,11 +60,11 @@ async function abrirFichaCiclos(id,data) {
     modo.value=MODO_5X2?'5x2':'normal'; inicio.value=data;
     aviso.textContent=''; dialog.showModal();
     function turmaNaFicha() {
-        const v=(versoes || []).filter(v=>v.inicio<=inicio.value).sort((a,b)=>b.inicio.localeCompare(a.inicio))[0];
+        const v=ultimaConfiguracaoTurmas(versoes || []);
         return v?.turmas.find(t=>t.membros.includes(String(id)));
     }
     function ler() {
-        const r={tipo:'agenda',modo:modo.value,inicio:inicio.value,regime:tipo.value};
+        const r={tipo:'agenda',modo:modo.value,inicio:modo.value==='5x2'?getHojeISO():inicio.value,regime:tipo.value};
         if (!r.inicio) throw new Error('Escolha o início da vigência.');
         if (r.regime==='ciclo') {
             r.dataBase=base.value; r.intervalo=7*semanas.valueAsNumber;
@@ -89,6 +93,7 @@ async function abrirFichaCiclos(id,data) {
         } catch(e) { previa.textContent=e.message; salvar.disabled=true; }
     }
     function carregar() {
+        inicio.closest('label').hidden=modo.value==='5x2';
         const escopo=modo.value==='ambos'?(MODO_5X2?'5x2':'normal'):modo.value;
         const ativa=agendaVigente(pessoa,escopo,inicio.value), turma=turmaNaFicha();
         const fixas=escopo==='5x2' && turma?diasFixosDaTurma(pessoa,turma):diasFixosCadastro(pessoa);
@@ -99,7 +104,7 @@ async function abrirFichaCiclos(id,data) {
         for (const c of dias.querySelectorAll('input')) c.checked=(ativa?.dias || fixas).includes(Number(c.value));
         const atual5=(versoes || agendaVigente(pessoa,'5x2',inicio.value))?resumoPessoaNoModo(pessoa,'5x2',inicio.value,turma):'Turmas indisponíveis para consulta';
         const textoEscopo={ambos:'Normal e 5×2',normal:'Somente normal','5x2':'Somente 5×2'};
-        dialog.querySelector('#resumoModos').textContent='Na vigência escolhida · Normal: '+resumoPessoaNoModo(pessoa,'normal',inicio.value,turma)+' | 5×2: '+atual5+(ativa?' · Regra gravada: '+textoEscopo[ativa.modo]:'');
+        dialog.querySelector('#resumoModos').textContent='Normal na data consultada: '+resumoPessoaNoModo(pessoa,'normal',inicio.value,turma)+' | 5×2: '+atual5+(ativa?' · Regra gravada: '+textoEscopo[ativa.modo]:'');
 
         atualizar();
     }
